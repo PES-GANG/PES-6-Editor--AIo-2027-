@@ -2,6 +2,16 @@
 
 Every new jar adds 0.0.1 to the version (0.0.1, 0.0.2, 0.0.3 ...).
 
+## 0.0.47 AIo (2026-12-14)
+- **Ported key features from `FL-PES2021-EZ-EDITOR` to Java 8 Swing**:
+  - **Tools > Teams & Leagues > Rebalance team ratings (star level)...** (`RebalanceRatingsDialog`): scales a club's player stats (clamped 40..99) relative to a reference club and N divisions below, or by a manual stat delta, with live before/after rating preview.
+  - **Tools > Teams & Leagues > Fix starting XIs of all teams...** (`FixStartingXIs`): reorders every club's starting XI to match its formation roles and builds a balanced bench (GK + DEF + MID + FWD), keeping shirt numbers attached to each player.
+  - **Tools > Teams & Leagues > Export/Import League Pack (`.pes6league`) + Undo** (`LeaguePackIO`): bundles all clubs of a league as `.pes6team` packages inside a single ZIP archive with in-memory Undo snapshot.
+  - Reorganized **Tools** into themed submenus (*Teams & Leagues*, *Patch & System*).
+- **New `PESLab6` tab & clean-room project I/O (`PesLab6Project`, `PesLab6Panel`)**:
+  - Reads and writes `.peslab6/PESLab6_Data/` (`editor_project.ini` v3, `external_teams.ini` v3, `PESLab6_Cups_v1.ini` v1) with strict `format=` guard, limit validation (league names <= 31 UTF-8 bytes, 8..64 leagues, <= 40 teams/league, unique external IDs 296..3193), FNV-1a 32-bit helper, and `.bak-<stamp>` backups.
+  - Sub-tabs for **Leagues+**, **External Teams (296-3193)**, and **Cups** (7 native + up to 64 custom cups), plus **Play PESLab6** launcher (`PESLab6 Play.exe`).
+
 ## 0.0.42 AIo (2026-12-02)
 - Reorganized **Fixes (beta)** into game-mode categories and subcategories:
   - **Master League > Visual / UI**: *Team selector pages & League Structure (`PES6.exe`)...*

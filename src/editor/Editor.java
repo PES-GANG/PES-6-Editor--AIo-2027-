@@ -231,6 +231,8 @@ public class Editor extends JFrame {
 		tabbedPane.addTab("Chants", null, chantsPan, null);
 		callPan = new CallnamesPanel(of);
 		tabbedPane.addTab("Callnames", null, callPan, null);
+		pesLab6Pan = new PesLab6Panel(of);
+		tabbedPane.addTab("PESLab6", null, pesLab6Pan, null);
 		tabbedPane.addTab("PES / Shop", null, wenShop, null);
 		// Stat Adjust and OF2 Import tabs removed (0.0.9); the panels are still
 		// built because other code refreshes them.
@@ -252,6 +254,7 @@ public class Editor extends JFrame {
 
 	private ChantsPanel chantsPan;
 	private CallnamesPanel callPan;
+	private PesLab6Panel pesLab6Pan;
 
 	/** Closes this editor and opens it again as administrator (Windows asks first). */
 	/** Fixes > League mode: sizes: leagues_size.dat against the league table of PES6.exe. */
@@ -667,6 +670,7 @@ public class Editor extends JFrame {
 				leaguePan.refresh();
 				chantsPan.refresh();
 				callPan.refresh();
+				pesLab6Pan.refresh();
 				importPanel.disableAll();
 				convertItem.setEnabled(false);
 			}
@@ -715,7 +719,6 @@ public class Editor extends JFrame {
 				teamPan.importTeam(i);
 			}
 		});
-		tool.add(gameDirItem);
 		JMenuItem sortItem = new JMenuItem("Sort all club leagues A-Z...");
 		sortItem.setToolTipText("Puts the clubs of every league in alphabetical order, in the game too (they swap slots)");
 		sortItem.addActionListener(new ActionListener() {
@@ -727,7 +730,70 @@ public class Editor extends JFrame {
 				teamPan.sortAllLeagues();
 			}
 		});
-		tool.add(sortItem);
+		JMenu teamsLeaguesMenu = new JMenu("Teams & Leagues");
+		teamsLeaguesMenu.add(sortItem);
+		teamsLeaguesMenu.addSeparator();
+		teamsLeaguesMenu.add(expItem);
+		teamsLeaguesMenu.add(impItem);
+		teamsLeaguesMenu.addSeparator();
+		JMenuItem expLeagueItem = new JMenuItem("Export League Pack (.pes6league)...");
+		expLeagueItem.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				LeaguePackIO.exportLeagueDialog(Editor.this, of);
+			}
+		});
+		JMenuItem impLeagueItem = new JMenuItem("Import League Pack (.pes6league)...");
+		impLeagueItem.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				if (LeaguePackIO.importLeagueDialog(Editor.this, of, flagChooser)) {
+					refreshAfterFix();
+				}
+			}
+		});
+		JMenuItem undoLeagueItem = new JMenuItem("Undo last League Pack import");
+		undoLeagueItem.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				if (LeaguePackIO.undoLastImport(Editor.this, of)) {
+					refreshAfterFix();
+				}
+			}
+		});
+		teamsLeaguesMenu.add(expLeagueItem);
+		teamsLeaguesMenu.add(impLeagueItem);
+		teamsLeaguesMenu.add(undoLeagueItem);
+		teamsLeaguesMenu.addSeparator();
+		JMenuItem rebalanceItem = new JMenuItem("Rebalance team ratings (star level)...");
+		rebalanceItem.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				int sel = teamPan.selectedTeam();
+				if (RebalanceRatingsDialog.showDialog(Editor.this, of, sel >= 0 && sel < Clubs.total ? sel : 0)) {
+					refreshAfterFix();
+				}
+			}
+		});
+		JMenuItem fixXiItem = new JMenuItem("Fix starting XIs of all teams...");
+		fixXiItem.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				if (FixStartingXIs.runDialog(Editor.this, of)) {
+					refreshAfterFix();
+				}
+			}
+		});
+		teamsLeaguesMenu.add(rebalanceItem);
+		teamsLeaguesMenu.add(fixXiItem);
+
+		JMenu patchMenu = new JMenu("Patch & System");
+		patchMenu.add(gameDirItem);
+		JMenuItem playLabItem = new JMenuItem("Play PESLab6");
+		playLabItem.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				pesLab6Pan.playPesLab6();
+			}
+		});
+		patchMenu.add(playLabItem);
+
+		tool.add(teamsLeaguesMenu);
+		tool.add(patchMenu);
 		JMenu fixes = new JMenu("Fixes (beta)");
 		fixes.setToolTipText("Known game bugs the editor can check and repair, grouped by game mode");
 		JMenuItem allFixItem = new JMenuItem("Check everything...");
@@ -1041,6 +1107,7 @@ public class Editor extends JFrame {
 				leaguePan.refresh();
 				chantsPan.refresh();
 				callPan.refresh();
+				pesLab6Pan.refresh();
 				tabbedPane.setVisible(true);
 				importPanel.refresh();
 				csvItem.setEnabled(true);

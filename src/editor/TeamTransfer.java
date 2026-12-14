@@ -459,6 +459,23 @@ public final class TeamTransfer {
 		}
 	}
 
+	/** Non-interactive import of a .pes6team file into list position li (used by LeaguePackIO). */
+	static String importFromFile(OptionFile of, int li, File file, EmblemChooserDialog chooser) throws IOException {
+		Package pk = Package.read(file);
+		if (pk.club != isClub(li)) {
+			throw new IOException("Team type mismatch for " + pk.name);
+		}
+		GdbAssets gdb = PatchConfig.get(of).gdb();
+		Alloc alloc = allocate(of, squadIndex(li), squadSize(li), pk.playerSlots().size());
+		if (alloc.missing > 0) {
+			throw new IOException("Not enough free player IDs for " + pk.name + " (missing " + alloc.missing + ")");
+		}
+		String report = apply(of, li, pk, alloc, gdb.ok(), gdb.ok() && pk.kitFiles > 0,
+				pk.club && pk.emblem != null, true, chooser);
+		importCallnames(of, li, pk);
+		return report;
+	}
+
 	/**
 	 * Callname sounds of the imported players: put in where this patch has
 	 * no sound at their number (or at a free number). Players are in the
