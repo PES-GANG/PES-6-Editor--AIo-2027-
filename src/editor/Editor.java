@@ -903,7 +903,22 @@ public class Editor extends JFrame {
 		leagueFuncMenu.add(sizesItem);
 		leagueMenu.add(leagueFuncMenu);
 
+		JMenuItem embFixItem = new JMenuItem("Restore patch emblems shadowed by vanilla afs2fs (#535/#536)...");
+		embFixItem.setToolTipText("Backs up and removes accidental vanilla unnamed_535.flg / unnamed_536.flg files in kitserver/dat/0_text.afs that hide patched 0_text.afs emblems");
+		embFixItem.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				if (of.fileName == null) {
+					JOptionPane.showMessageDialog(Editor.this, "Open an option file first.");
+					return;
+				}
+				if (Fixes.emblemOverrideDialog(Editor.this, of)) {
+					refreshAfterFix();
+				}
+			}
+		});
+
 		fixes.add(allFixItem);
+		fixes.add(embFixItem);
 		fixes.addSeparator();
 		fixes.add(mlMenu);
 		fixes.add(leagueMenu);

@@ -272,6 +272,19 @@ final class Fixes {
 			}
 		}
 
+		// 4. Patched emblems shadowed by accidental vanilla unnamed_535/536.flg in afs2fs
+		List<java.io.File> badEmblems = GameEmblems.findShadowingVanillaOverrides(of);
+		b.append("4. Patch emblems in afs2fs (0_text.afs #535/#536): ");
+		if (badEmblems.isEmpty()) {
+			b.append("OK\n");
+		} else {
+			b.append(badEmblems.size()).append(" vanilla Konami file(s) shadowing patched dat/0_text.afs emblems\n");
+			for (java.io.File f : badEmblems) {
+				b.append("     ").append(f.getAbsolutePath()).append('\n');
+			}
+			todo.add("emblems");
+		}
+
 		if (todo.isEmpty()) {
 			JOptionPane.showMessageDialog(parent, scroll(b + "\nNothing to fix."), title, JOptionPane.INFORMATION_MESSAGE);
 			return false;
@@ -301,13 +314,48 @@ final class Fixes {
 			}
 			if (lc != null) {
 				LeagueSizes.write(lc, stamp);
-				rep.append("leagues_size.dat updated (backup leagues_size.dat.bak-").append(stamp).append(").\n");
+				rep.append("leagues_size.dat updated (backup leagues_size.dat.bak-").append(stamp).append(").\n\n");
+			}
+			if (todo.contains("emblems")) {
+				rep.append(GameEmblems.repairShadowingVanillaOverrides(of, stamp)).append("\n");
 			}
 			JOptionPane.showMessageDialog(parent, scroll(rep.toString().trim()), title, JOptionPane.INFORMATION_MESSAGE);
 		} catch (Exception e) {
 			JOptionPane.showMessageDialog(parent, scroll(rep + "Failed: " + e.getMessage()), title, JOptionPane.ERROR_MESSAGE);
 		}
-		return ofChanged;
+		return ofChanged || todo.contains("emblems");
+	}
+
+	/** Fixes > Restore patch emblems shadowed by vanilla unnamed_535/536.flg in afs2fs. */
+	static boolean emblemOverrideDialog(Component parent, OptionFile of) {
+		final String title = "Restore patch emblems (afs2fs #535/#536)";
+		List<java.io.File> bad = GameEmblems.findShadowingVanillaOverrides(of);
+		if (bad.isEmpty()) {
+			JOptionPane.showMessageDialog(parent,
+					"No accidental vanilla Konami emblem packs (unnamed_535.flg / unnamed_536.flg)\n"
+							+ "were found shadowing dat/0_text.afs in afs2fs.",
+					title, JOptionPane.INFORMATION_MESSAGE);
+			return false;
+		}
+		StringBuilder msg = new StringBuilder();
+		msg.append("Found vanilla 2006 Konami emblem pack(s) in afs2fs overriding your patch's\n")
+				.append("custom emblems in dat/0_text.afs (often copied there by external tools like PESLab6):\n\n");
+		for (java.io.File f : bad) {
+			msg.append("  - ").append(f.getAbsolutePath()).append('\n');
+		}
+		msg.append("\nMove them to .bak-<date> so both PES 6 in-game and the Editor use your patch's real emblems?");
+		if (JOptionPane.showConfirmDialog(parent, scroll(msg.toString()), title, JOptionPane.OK_CANCEL_OPTION,
+				JOptionPane.QUESTION_MESSAGE) != JOptionPane.OK_OPTION) {
+			return false;
+		}
+		try {
+			String rep = GameEmblems.repairShadowingVanillaOverrides(of, ExeLeagues.stamp());
+			JOptionPane.showMessageDialog(parent, rep, title, JOptionPane.INFORMATION_MESSAGE);
+			return true;
+		} catch (Exception e) {
+			JOptionPane.showMessageDialog(parent, "Failed: " + e.getMessage(), title, JOptionPane.ERROR_MESSAGE);
+			return false;
+		}
 	}
 
 	private static Object scroll(String text) {

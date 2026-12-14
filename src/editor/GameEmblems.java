@@ -6,6 +6,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.RandomAccessFile;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.zip.Deflater;
@@ -24,6 +25,122 @@ import java.util.zip.Inflater;
 public final class GameEmblems {
 
 	static final int ENTRY = 536;
+	private static final long VANILLA_535_LEN = 94400L;
+	private static final String VANILLA_535_SHA256 = "f3ab236b0bf000fc0f4e198d9746bc7df191980addc982e9a830c1966dde9e4c";
+	private static final long VANILLA_536_LEN = 201216L;
+	private static final String VANILLA_536_SHA256 = "7ba26a0b0e9af1d91d02a02a2549974488a6fa93fc77539591d3e0c741a517d5";
+
+	private static String sha256Hex(byte[] data) {
+		try {
+			MessageDigest md = MessageDigest.getInstance("SHA-256");
+			byte[] dig = md.digest(data);
+			StringBuilder sb = new StringBuilder(64);
+			for (int i = 0; i < dig.length; i++) {
+				int v = dig[i] & 0xff;
+				if (v < 16) {
+					sb.append('0');
+				}
+				sb.append(Integer.toHexString(v));
+			}
+			return sb.toString();
+		} catch (Exception e) {
+			return "";
+		}
+	}
+
+	static boolean isVanillaKonamiPack(File f) {
+		if (f == null || !f.isFile()) {
+			return false;
+		}
+		long len = f.length();
+		if (len != VANILLA_535_LEN && len != VANILLA_536_LEN) {
+			return false;
+		}
+		try {
+			String h = sha256Hex(readAll(f));
+			return (len == VANILLA_535_LEN && VANILLA_535_SHA256.equals(h))
+					|| (len == VANILLA_536_LEN && VANILLA_536_SHA256.equals(h));
+		} catch (IOException e) {
+			return false;
+		}
+	}
+
+	/**
+	 * True when an afs2fs loose file (e.g. kitserver/dat/0_text.afs/unnamed_536.flg
+	 * copied by external tools like PESLab6 BETA 1) is an unmodified 2006 vanilla
+	 * Konami emblem pack while the patch's dat/0_text.afs has custom patched emblems.
+	 */
+	static boolean isShadowingVanillaOverride(File gameDir, File looseFile, int entry) {
+		if (gameDir == null || !isVanillaKonamiPack(looseFile)) {
+			return false;
+		}
+		File dat = GdbAssets.child(gameDir, "dat");
+		File afs = GdbAssets.childFile(dat, "0_text.afs");
+		if (afs == null || !afs.isFile()) {
+			return false;
+		}
+		try {
+			byte[] arch = readAfsEntry(afs, entry);
+			if (arch == null || arch.length == looseFile.length() && sha256Hex(arch).equals(sha256Hex(readAll(looseFile)))) {
+				return false;
+			}
+			return isValidClubPack(unwrap(arch));
+		} catch (IOException e) {
+			return false;
+		}
+	}
+
+	static List<File> findShadowingVanillaOverrides(OptionFile of) {
+		List<File> out = new ArrayList<File>();
+		File game = PatchConfig.get(of).gameDir();
+		if (game == null) {
+			return out;
+		}
+		for (int entry : new int[] { ENTRY - 1, ENTRY }) {
+			String pat = "^(unnamed|unknow|unknown)_0*" + entry + "\\.[a-z0-9]+$";
+			for (File root : PatchConfig.afs2fsRoots(game)) {
+				File ka = GdbAssets.child(root, "0_text.afs");
+				if (ka == null || !ka.isDirectory()) {
+					continue;
+				}
+				String[] l = ka.list();
+				for (int i = 0; l != null && i < l.length; i++) {
+					if (l[i].toLowerCase().matches(pat)) {
+						File f = new File(ka, l[i]);
+						if (isShadowingVanillaOverride(game, f, entry) && !out.contains(f)) {
+							out.add(f);
+						}
+					}
+				}
+			}
+		}
+		return out;
+	}
+
+	static String repairShadowingVanillaOverrides(OptionFile of, String stamp) throws IOException {
+		List<File> bad = findShadowingVanillaOverrides(of);
+		if (bad.isEmpty()) {
+			return "No vanilla afs2fs emblem overrides found.";
+		}
+		StringBuilder sb = new StringBuilder();
+		for (File f : bad) {
+			File bak = new File(f.getParentFile(), f.getName() + ".bak-" + stamp);
+			if (!f.renameTo(bak)) {
+				throw new IOException("Could not rename " + f.getAbsolutePath() + " to " + bak.getName());
+			}
+			sb.append("Moved vanilla ").append(f.getName()).append(" -> ").append(bak.getName()).append('\n');
+		}
+		PatchConfig.get(of).reloadEmblems();
+		return sb.toString().trim();
+	}
+
+	private static byte[] readEffectivePack(AfsArchive afs, File gameDir, int entry) throws IOException {
+		File ov = afs.overrideFile(entry);
+		if (ov != null && isShadowingVanillaOverride(gameDir, ov, entry)) {
+			return afs.readArchive(entry);
+		}
+		return afs.read(entry);
+	}
 
 	private int w, h;
 	private int[] count = new int[3];
@@ -435,7 +552,7 @@ public final class GameEmblems {
 			return false;
 		}
 		try {
-			byte[] raw = afs.read(largeEntry);
+			byte[] raw = readEffectivePack(afs, PatchConfig.get(of).gameDir(), largeEntry);
 			return isValidClubPack(unwrap(raw));
 		} catch (IOException e) {
 			return false;
@@ -456,19 +573,20 @@ public final class GameEmblems {
 			throw new IOException("afs2fs / 0_text.afs not available for this patch.");
 		}
 		PatchConfig pc = PatchConfig.get(of);
+		File gameDir = pc.gameDir();
 		int largeEntry = pc.emblemEntry() >= 0 ? pc.emblemEntry() : ENTRY;
 		int smallEntry = largeEntry - 1;
 		List<Integer> entries = new ArrayList<Integer>();
 		if (smallEntry >= 0 && smallEntry < afs.count()) {
 			try {
-				if (isValidClubPack(unwrap(afs.read(smallEntry)))) {
+				if (isValidClubPack(unwrap(readEffectivePack(afs, gameDir, smallEntry)))) {
 					entries.add(Integer.valueOf(smallEntry));
 				}
 			} catch (IOException e) {
 				// ignore if small pack is missing
 			}
 		}
-		if (largeEntry < 0 || largeEntry >= afs.count() || !isValidClubPack(unwrap(afs.read(largeEntry)))) {
+		if (largeEntry < 0 || largeEntry >= afs.count() || !isValidClubPack(unwrap(readEffectivePack(afs, gameDir, largeEntry)))) {
 			throw new IOException("Could not find a valid club emblem pack at entry #" + largeEntry + ".");
 		}
 		entries.add(Integer.valueOf(largeEntry));
@@ -476,7 +594,7 @@ public final class GameEmblems {
 		List<String> done = new ArrayList<String>();
 		for (Integer ent : entries) {
 			int e = ent.intValue();
-			byte[] raw = afs.read(e);
+			byte[] raw = readEffectivePack(afs, gameDir, e);
 			boolean wesys = isWesys(raw);
 			byte[] d = wesys ? unwrap(raw) : raw.clone();
 			if (!isValidClubPack(d)) {
@@ -515,19 +633,20 @@ public final class GameEmblems {
 			throw new IOException("afs2fs / 0_text.afs not available. Set up Tools > Folders of this patch and Kitserver.");
 		}
 		PatchConfig pc = PatchConfig.get(of);
+		File gameDir = pc.gameDir();
 		int largeEntry = pc.emblemEntry() >= 0 ? pc.emblemEntry() : ENTRY;
 		int smallEntry = largeEntry - 1;
 		List<Integer> entries = new ArrayList<Integer>();
 		if (smallEntry >= 0 && smallEntry < afs.count()) {
 			try {
-				if (isValidClubPack(unwrap(afs.read(smallEntry)))) {
+				if (isValidClubPack(unwrap(readEffectivePack(afs, gameDir, smallEntry)))) {
 					entries.add(Integer.valueOf(smallEntry));
 				}
 			} catch (IOException e) {
 				// ignore
 			}
 		}
-		if (largeEntry < 0 || largeEntry >= afs.count() || !isValidClubPack(unwrap(afs.read(largeEntry)))) {
+		if (largeEntry < 0 || largeEntry >= afs.count() || !isValidClubPack(unwrap(readEffectivePack(afs, gameDir, largeEntry)))) {
 			throw new IOException("Could not find a valid emblem pack at entry #" + largeEntry + ".");
 		}
 		entries.add(Integer.valueOf(largeEntry));
@@ -535,7 +654,7 @@ public final class GameEmblems {
 		List<String> done = new ArrayList<String>();
 		for (Integer ent : entries) {
 			int e = ent.intValue();
-			byte[] raw = afs.read(e);
+			byte[] raw = readEffectivePack(afs, gameDir, e);
 			boolean wesys = isWesys(raw);
 			byte[] d = wesys ? unwrap(raw) : raw.clone();
 			byte[] updated = replaceEntryInPack(d, emblemId, img);

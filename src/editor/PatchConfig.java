@@ -90,8 +90,26 @@ public final class PatchConfig {
 		return configured;
 	}
 
-	/** Emblem of the game, or null. */
+	/** Emblem of the game (checking GDB/flags/map.txt first if present, then 0_text.afs #536), or null. */
 	synchronized BufferedImage emblem(int id) {
+		if (id >= 0) {
+			int kitId = (id >= Clubs.firstDefEmblem && id < Clubs.firstDefEmblem + Clubs.total)
+					? (id - Clubs.firstDefEmblem + 64)
+					: (id < 64 ? id : -1);
+			if (kitId >= 0) {
+				File ff = gdb().file("flags", kitId);
+				if (ff != null && ff.isFile()) {
+					try {
+						BufferedImage png = javax.imageio.ImageIO.read(ff);
+						if (png != null) {
+							return png;
+						}
+					} catch (IOException e) {
+						// fall back to 0_text.afs emblems
+					}
+				}
+			}
+		}
 		GameEmblems e = emblems();
 		return e == null ? null : e.get(id);
 	}
@@ -362,6 +380,10 @@ public final class PatchConfig {
 				if (l[i].toLowerCase().matches(pat)) {
 					File f = new File(ka, l[i]);
 					if (f.isFile()) {
+						if (afsName.equalsIgnoreCase("0_text.afs")
+								&& GameEmblems.isShadowingVanillaOverride(game, f, entry)) {
+							continue;
+						}
 						return f;
 					}
 				}

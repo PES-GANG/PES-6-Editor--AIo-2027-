@@ -2,6 +2,12 @@
 
 Every new jar adds 0.0.1 to the version (0.0.1, 0.0.2, 0.0.3 ...).
 
+## 0.0.48 AIo (2026-12-14)
+- **Fixed wrong/vanilla club & national emblems on patched PES 6 installs (`GameEmblems`, `PatchConfig`, `Fixes`)**:
+  - Automatically detects and skips accidental unmodified 2006 Konami `unnamed_535.flg` (`94,400` B) / `unnamed_536.flg` (`201,216` B) files in `kitserver/dat/0_text.afs/` (copied there by external tools such as PESLab6 BETA 1) whenever `dat/0_text.afs` contains custom patched emblems, so the Editor immediately displays the patch's real emblems (e.g. *The Den Patch 2026-27*).
+  - Added **Fixes (beta) > Restore patch emblems shadowed by vanilla afs2fs (#535/#536)...** (and integrated into **Check everything...**) to safely rename those accidental vanilla `.flg` files to `.bak-<date>` so `afs2fs.dll` inside PES 6 in-game also displays the patch's real emblems.
+  - Added support for `GDB/flags/map.txt` (`flags6.dll` HD PNG emblems) when present in a patch.
+
 ## 0.0.47 AIo (2026-12-14)
 - **Ported key features from `FL-PES2021-EZ-EDITOR` to Java 8 Swing**:
   - **Tools > Teams & Leagues > Rebalance team ratings (star level)...** (`RebalanceRatingsDialog`): scales a club's player stats (clamped 40..99) relative to a reference club and N divisions below, or by a manual stat delta, with live before/after rating preview.
