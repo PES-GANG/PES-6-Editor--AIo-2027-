@@ -61,14 +61,9 @@ final class ExeLeagues {
 		exe = f;
 	}
 
-	/** PES6.exe of the patch of this option file, or null. */
+	/** PES6.exe (or user-selected game .exe) of the patch of this option file, or null. */
 	static File exeOf(OptionFile of) {
-		File game = PatchConfig.get(of).gameDir();
-		if (game == null) {
-			return null;
-		}
-		File f = GdbAssets.childFile(game, "PES6.exe");
-		return f != null && f.isFile() ? f : null;
+		return PatchConfig.get(of).exeFile();
 	}
 
 	/** Reads and checks the three copies. problem != null if this exe is not the known layout. */

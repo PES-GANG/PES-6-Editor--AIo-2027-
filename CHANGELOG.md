@@ -2,6 +2,11 @@
 
 Every new jar adds 0.0.1 to the version (0.0.1, 0.0.2, 0.0.3 ...).
 
+## 0.0.49 AIo (2026-12-14)
+- **Game executable (`PES6.exe`) selector alongside Option File (`PatchConfig`, `ExeLeagues`)**:
+  - When opening an Option File for the first time (or if its saved executable is missing), the Editor now prompts to confirm or choose the game `.exe` (pre-filled with the auto-detected `PES6.exe`, and remembered per Option File in `PES6_patches.properties` as `|exe`).
+  - Choosing a game `.exe` automatically derives the patch folder (`dat`, `kitserver`, `GDB`, `0_text.afs`) and supports custom-named PES 6 executables as well as `PES6.exe` (tested against *PECH PATCH 2026* and *The Den Patch 2026-27*).
+
 ## 0.0.48 AIo (2026-12-14)
 - **Fixed wrong/vanilla club & national emblems on patched PES 6 installs (`GameEmblems`, `PatchConfig`, `Fixes`)**:
   - Automatically detects and skips accidental unmodified 2006 Konami `unnamed_535.flg` (`94,400` B) / `unnamed_536.flg` (`201,216` B) files in `kitserver/dat/0_text.afs/` (copied there by external tools such as PESLab6 BETA 1) whenever `dat/0_text.afs` contains custom patched emblems, so the Editor immediately displays the patch's real emblems (e.g. *The Den Patch 2026-27*).

@@ -46,6 +46,7 @@ public final class PatchConfig {
 
 	private File ofFile;
 	private File gameDir;
+	private File exeOverride; // null = PES6.exe inside gameDir
 	private File emblemFile; // null = automatic
 	private int emblemEntry = -1; // -1 = automatic
 	private File gdbOverride; // null = automatic
@@ -76,6 +77,35 @@ public final class PatchConfig {
 
 	File gameDir() {
 		return gameDir;
+	}
+
+	/** Selected game executable (PES6.exe or custom-named .exe), or null. */
+	File exeFile() {
+		if (exeOverride != null && exeOverride.isFile()) {
+			return exeOverride;
+		}
+		return autoExeFile(gameDir);
+	}
+
+	static File autoExeFile(File game) {
+		if (game == null || !game.isDirectory()) {
+			return null;
+		}
+		File f = GdbAssets.childFile(game, "PES6.exe");
+		if (f != null && f.isFile()) {
+			return f;
+		}
+		// Fallback for patches with a renamed PES 6 executable (~15-30 MB)
+		File[] list = game.listFiles();
+		if (list != null) {
+			for (File c : list) {
+				if (c.isFile() && c.getName().toLowerCase().endsWith(".exe") && c.length() > 10_000_000L
+						&& c.length() < 40_000_000L) {
+					return c;
+				}
+			}
+		}
+		return null;
 	}
 
 	File emblemFile() {
@@ -235,6 +265,7 @@ public final class PatchConfig {
 	void attach(File optionFile, Component parent) {
 		ofFile = optionFile == null ? null : optionFile.getAbsoluteFile();
 		gameDir = null;
+		exeOverride = null;
 		emblemFile = null;
 		emblemEntry = -1;
 		gdbOverride = null;
@@ -244,20 +275,18 @@ public final class PatchConfig {
 		if (ofFile == null) {
 			return;
 		}
-		if (load()) {
+		if (load() && exeFile() != null && exeFile().isFile()) {
 			return;
 		}
 		List<File> found = candidates(ofFile);
 		File best = pickAutomatically(ofFile, found);
-		if (best != null) {
+		if (best != null && gameDir == null) {
 			gameDir = best;
-			configured = true;
-			save();
-			return;
+			exeOverride = autoExeFile(best);
 		}
-		showDialog(parent, "This is the first time you open this option file.\n"
-				+ "Choose the game folder of this patch to see emblems, faces, hair, boots and leagues.\n"
-				+ "If your patch keeps its files somewhere else, you can choose each file by hand.");
+		showDialog(parent, "Choose the game executable (PES6.exe) for this Option File.\n"
+				+ "The editor reads league tables, national regions, chants, emblems, faces, boots and kits from the game.\n"
+				+ "(If the detected PES6.exe below is right, just click Save; it will be remembered for this Option File.)");
 	}
 
 	/** After "Save As": the new path keeps the same folders. */
@@ -311,20 +340,23 @@ public final class PatchConfig {
 		Properties p = readProps(FILE);
 		String k = key(ofFile);
 		String g = p.getProperty(k + "|game");
+		String ex = p.getProperty(k + "|exe");
 		String e = p.getProperty(k + "|emblems");
 		String en = p.getProperty(k + "|entry");
 		String d = p.getProperty(k + "|gdb");
 		String tx = p.getProperty(k + "|text");
 		textOverride = tx != null && tx.length() > 0 ? new File(tx) : null;
-		if (g == null && e == null && d == null) {
+		if (g == null && ex == null && e == null && d == null) {
 			return false;
 		}
-		gameDir = g != null && g.length() > 0 ? new File(g) : null;
+		exeOverride = ex != null && ex.length() > 0 ? new File(ex) : null;
+		gameDir = g != null && g.length() > 0 ? new File(g)
+				: (exeOverride != null ? exeOverride.getParentFile() : null);
 		emblemFile = e != null && e.length() > 0 ? new File(e) : null;
 		gdbOverride = d != null && d.length() > 0 ? new File(d) : null;
 		try {
 			emblemEntry = en != null && en.length() > 0 ? Integer.parseInt(en) : -1;
-		} catch (NumberFormatException x) {
+		} catch (NumberFormatException x2) {
 			emblemEntry = -1;
 		}
 		configured = true;
@@ -338,6 +370,7 @@ public final class PatchConfig {
 		Properties p = readProps(FILE);
 		String k = key(ofFile);
 		p.setProperty(k + "|game", gameDir == null ? "" : gameDir.getAbsolutePath());
+		p.setProperty(k + "|exe", exeOverride == null ? "" : exeOverride.getAbsolutePath());
 		p.setProperty(k + "|emblems", emblemFile == null ? "" : emblemFile.getAbsolutePath());
 		p.setProperty(k + "|entry", emblemEntry < 0 ? "" : String.valueOf(emblemEntry));
 		p.setProperty(k + "|gdb", gdbOverride == null ? "" : gdbOverride.getAbsolutePath());
@@ -617,7 +650,9 @@ public final class PatchConfig {
 		if (parent instanceof Window) {
 			owner = (Window) parent;
 		}
-		final JDialog d = new JDialog(owner, "Patch folders", java.awt.Dialog.ModalityType.APPLICATION_MODAL);
+		final JDialog d = new JDialog(owner, "Patch folders & Game EXE", java.awt.Dialog.ModalityType.APPLICATION_MODAL);
+		File initialExe = exeFile();
+		final JTextField exeF = new JTextField(initialExe == null ? "" : initialExe.getAbsolutePath(), 38);
 		final JTextField game = new JTextField(gameDir == null ? "" : gameDir.getAbsolutePath(), 38);
 		final JTextField emb = new JTextField(emblemFile == null ? "" : emblemFile.getAbsolutePath(), 38);
 		final JTextField entry = new JTextField(emblemEntry < 0 ? "" : String.valueOf(emblemEntry), 6);
@@ -643,6 +678,10 @@ public final class PatchConfig {
 			}
 			detected.setSelectedItem(best);
 			game.setText(best.getAbsolutePath());
+			File ae = autoExeFile(best);
+			if (ae != null) {
+				exeF.setText(ae.getAbsolutePath());
+			}
 		}
 		final boolean[] saved = { false };
 
@@ -650,10 +689,15 @@ public final class PatchConfig {
 			public void run() {
 				PatchConfig t = new PatchConfig();
 				t.ofFile = ofFile;
-				t.read(game, emb, entry, gdbF, txt);
+				t.read(exeF, game, emb, entry, gdbF, txt);
 				StringBuilder s = new StringBuilder();
-				if (t.gameDir != null && !isGameDir(t.gameDir)) {
-					s.append("Warning: PES6.exe not found in the game folder.\n");
+				File ef = t.exeFile();
+				if (ef == null || !ef.isFile()) {
+					s.append("Warning: PES6.exe not found (choose the game .exe above).\n");
+				} else {
+					ExeLeagues exl = ExeLeagues.read(ef);
+					s.append("Game EXE: ").append(ef.getAbsolutePath())
+							.append(exl.ok() ? " (league table OK)\n" : " (" + exl.problem + ")\n");
 				}
 				s.append(t.emblemStatus()).append('\n');
 				GdbAssets g = t.gdb();
@@ -720,12 +764,34 @@ public final class PatchConfig {
 			}
 		};
 
+		JButton exeBut = new JButton("Choose...");
+		exeBut.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				File f = chooseExe(d, exeF.getText().length() > 0 ? exeF.getText() : game.getText(),
+						"Select game executable (PES6.exe)");
+				if (f != null) {
+					exeF.setText(f.getAbsolutePath());
+					if (f.getParentFile() != null) {
+						game.setText(f.getParentFile().getAbsolutePath());
+						emb.setText("");
+						entry.setText("");
+						gdbF.setText("");
+						txt.setText("");
+					}
+					test.run();
+				}
+			}
+		});
 		JButton gameBut = new JButton("Choose...");
 		gameBut.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent e) {
 				File f = choose(d, game.getText(), true, "Game folder (where PES6.exe is)");
 				if (f != null) {
 					game.setText(f.getAbsolutePath());
+					File ae = autoExeFile(f);
+					if (ae != null) {
+						exeF.setText(ae.getAbsolutePath());
+					}
 					test.run();
 				}
 			}
@@ -757,10 +823,14 @@ public final class PatchConfig {
 			public void actionPerformed(ActionEvent e) {
 				Object o = detected.getSelectedItem();
 				if (o instanceof File) {
-					game.setText(((File) o).getAbsolutePath());
+					File gd = (File) o;
+					game.setText(gd.getAbsolutePath());
+					File ae = autoExeFile(gd);
+					exeF.setText(ae == null ? "" : ae.getAbsolutePath());
 					emb.setText("");
 					entry.setText("");
 					gdbF.setText("");
+					txt.setText("");
 					test.run();
 				}
 			}
@@ -799,6 +869,10 @@ public final class PatchConfig {
 					return;
 				}
 				game.setText(g.getAbsolutePath());
+				File ae = autoExeFile(g);
+				if (ae != null && exeF.getText().trim().length() == 0) {
+					exeF.setText(ae.getAbsolutePath());
+				}
 				File em = autoEmblemFile(g);
 				emb.setText(em == null ? "" : em.getAbsolutePath());
 				entry.setText("");
@@ -825,7 +899,7 @@ public final class PatchConfig {
 		JButton ok = new JButton("Save");
 		ok.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent e) {
-				read(game, emb, entry, gdbF, txt);
+				read(exeF, game, emb, entry, gdbF, txt);
 				configured = true;
 				save();
 				saved[0] = true;
@@ -855,7 +929,8 @@ public final class PatchConfig {
 		form.add(new JLabel("Option file: " + (ofFile == null ? "-" : ofFile.getAbsolutePath())), c);
 		c.gridwidth = 1;
 		y = row(form, c, y, "Installations found:", detected, useDet);
-		y = row(form, c, y, "Game folder (PES6.exe):", game, gameBut);
+		y = row(form, c, y, "Game executable (PES6.exe):", exeF, exeBut);
+		y = row(form, c, y, "Game folder:", game, gameBut);
 		y = row(form, c, y, "Emblems (empty = auto):", emb, embBut);
 		y = row(form, c, y, "Emblem AFS entry (empty = auto):", entry, null);
 		y = row(form, c, y, "GDB folder (empty = auto):", gdbF, gdbBut);
@@ -888,11 +963,13 @@ public final class PatchConfig {
 		return saved[0];
 	}
 
-	private void read(JTextField game, JTextField emb, JTextField entry, JTextField gdbF, JTextField txt) {
+	private void read(JTextField exeF, JTextField game, JTextField emb, JTextField entry, JTextField gdbF, JTextField txt) {
+		String ex = exeF.getText().trim();
 		String g = game.getText().trim(), e = emb.getText().trim(), d = gdbF.getText().trim();
 		String tx = txt.getText().trim();
+		exeOverride = ex.length() > 0 ? new File(ex) : null;
 		textOverride = tx.length() > 0 ? new File(tx) : null;
-		gameDir = g.length() > 0 ? new File(g) : null;
+		gameDir = g.length() > 0 ? new File(g) : (exeOverride != null ? exeOverride.getParentFile() : null);
 		emblemFile = e.length() > 0 ? new File(e) : null;
 		gdbOverride = d.length() > 0 ? new File(d) : null;
 		try {
@@ -929,6 +1006,21 @@ public final class PatchConfig {
 			p.add(button, c);
 		}
 		return y + 1;
+	}
+
+	private static File chooseExe(Component parent, String start, String title) {
+		File st = start != null && start.length() > 0 ? new File(start) : null;
+		if (st != null && st.isFile()) {
+			st = st.getParentFile();
+		}
+		JFileChooser ch = new JFileChooser(st);
+		ch.setFileSelectionMode(JFileChooser.FILES_ONLY);
+		ch.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("PES 6 Executable (*.exe)", "exe"));
+		ch.setDialogTitle(title);
+		if (ch.showOpenDialog(parent) == JFileChooser.APPROVE_OPTION) {
+			return ch.getSelectedFile();
+		}
+		return null;
 	}
 
 	private static File choose(Component parent, String start, boolean dirs, String title) {
