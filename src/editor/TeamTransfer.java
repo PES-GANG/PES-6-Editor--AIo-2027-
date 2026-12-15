@@ -542,6 +542,30 @@ public final class TeamTransfer {
 		return r;
 	}
 
+	/**
+	 * Free native player ids for a team that has no squad of its own (a team of a created league):
+	 * same rules as allocate(), ids in extraUsed (taken by other created teams) are skipped.
+	 */
+	static Alloc allocateFree(OptionFile of, Set<Integer> extraUsed, int needed) {
+		Alloc al = new Alloc();
+		Set<Integer> used = referenced(of, -1);
+		used.addAll(extraUsed);
+		Set<Integer> taken = new HashSet<Integer>();
+		Set<Integer> dup = MasterLeagueFix.duplicates(of, used);
+		for (int id : MasterLeagueFix.orderedFreeIds(of, new HashSet<Integer>(used), needed)) {
+			if (!used.contains(id) && taken.add(id) && al.ids.size() < needed) {
+				al.ids.add(id);
+				if (MasterLeagueFix.isEmpty(of, id) || dup.contains(id)) {
+					al.unused++;
+				} else {
+					al.freeAgents++;
+				}
+			}
+		}
+		al.missing = needed - al.ids.size();
+		return al;
+	}
+
 	static Alloc allocate(OptionFile of, int s, int size, int needed) {
 		Alloc al = new Alloc();
 		Set<Integer> used = referenced(of, s);
