@@ -736,7 +736,6 @@ public final class PesLab6Project {
 		String stamp = new java.text.SimpleDateFormat("yyyyMMdd-HHmmss").format(new java.util.Date());
 		String folder = "PESLab6\\" + t.id + " " + TeamTransfer.ascii(t.name).replaceAll("[^A-Za-z0-9 _-]+", "_").trim();
 		int copied = 0;
-		int faceW = 0, faceH = 0, hairW = 0, hairH = 0;
 		for (int c = 0; c < TeamTransfer.CATS.length; c++) {
 			String cat = TeamTransfer.CATS[c];
 			List<String> add = new ArrayList<String>();
@@ -756,14 +755,7 @@ public final class PesLab6Project {
 				if (dest.toLowerCase().endsWith(".bin")) {
 					File hd = TeamTransfer.pngFile(out);
 					if (copyZipEntry(zf, TeamTransfer.pngKey("gdb/" + cat + "/" + TeamTransfer.clean(rel)), hd)) {
-						int[] wh = pngSize(hd);
-						if (wh != null && "faces".equals(cat)) {
-							faceW = Math.max(faceW, wh[0]);
-							faceH = Math.max(faceH, wh[1]);
-						} else if (wh != null && "hair".equals(cat)) {
-							hairW = Math.max(hairW, wh[0]);
-							hairH = Math.max(hairH, wh[1]);
-						}
+						shrinkPng(hd, MAX_HD_SIDE);
 					}
 				}
 				copied++;
@@ -781,75 +773,75 @@ public final class PesLab6Project {
 					"cleared for imported external player");
 		}
 		kitGdb.invalidate();
-		raiseFservLimits(faceW, faceH, hairW, hairH);
 		return copied;
 	}
 
-	/** Width and height of a PNG without decoding it, or null. */
-	private static int[] pngSize(File f) {
+	/** Largest side (px) of the face / hair HD textures of created players; The Den's fserv garbles bigger ones. */
+	static final int MAX_HD_SIDE = 1024;
+
+	/** Downscales a PNG in place when a side is bigger than max (texture UVs are normalized, so no distortion). */
+	static boolean shrinkPng(File f, int max) {
 		try {
-			javax.imageio.stream.ImageInputStream iis = ImageIO.createImageInputStream(f);
-			try {
-				java.util.Iterator<javax.imageio.ImageReader> it = ImageIO.getImageReaders(iis);
-				if (!it.hasNext()) {
-					return null;
-				}
-				javax.imageio.ImageReader r = it.next();
-				try {
-					r.setInput(iis);
-					return new int[] { r.getWidth(0), r.getHeight(0) };
-				} finally {
-					r.dispose();
-				}
-			} finally {
-				iis.close();
+			BufferedImage img = ImageIO.read(f);
+			if (img == null || (img.getWidth() <= max && img.getHeight() <= max)) {
+				return false;
 			}
+			double k = (double) max / Math.max(img.getWidth(), img.getHeight());
+			int w = Math.max(1, (int) Math.round(img.getWidth() * k));
+			int h = Math.max(1, (int) Math.round(img.getHeight() * k));
+			BufferedImage cur = img;
+			while (cur.getWidth() / 2 >= w && cur.getHeight() / 2 >= h) {
+				cur = scaleTo(cur, cur.getWidth() / 2, cur.getHeight() / 2);
+			}
+			cur = scaleTo(cur, w, h);
+			ImageIO.write(cur, "png", f);
+			return true;
 		} catch (Exception e) {
-			return null;
+			return false;
 		}
 	}
 
-	/**
-	 * fserv ignores/garbles HD face and hair textures bigger than hd.face/hair.max.width/height in
-	 * Kitserver\\fserv.cfg (The Den: 1024x2048 faces, 2048x1024 hair, while PECH faces are 2048x2048).
-	 * Raises those limits (never lowers them); fserv.cfg is backed up first.
-	 */
-	private void raiseFservLimits(int faceW, int faceH, int hairW, int hairH) {
+	private static BufferedImage scaleTo(BufferedImage src, int w, int h) {
+		BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+		Graphics2D g = out.createGraphics();
 		try {
-			File root = kitGdb.dir() == null ? null : kitGdb.dir().getParentFile();
-			File cfg = root == null ? null : new File(root, "fserv.cfg");
-			if (cfg == null || !cfg.isFile()) {
-				return;
-			}
-			String txt = new String(Files.readAllBytes(cfg.toPath()), StandardCharsets.ISO_8859_1);
-			String out = txt;
-			out = raiseKey(out, "hd.face.max.width", faceW);
-			out = raiseKey(out, "hd.face.max.height", faceH);
-			out = raiseKey(out, "hd.hair.max.width", hairW);
-			out = raiseKey(out, "hd.hair.max.height", hairH);
-			if (!out.equals(txt)) {
-				String stamp = new java.text.SimpleDateFormat("yyyyMMdd-HHmmss").format(new java.util.Date());
-				Files.copy(cfg.toPath(), new File(root, "fserv.cfg.bak-" + stamp).toPath(),
-						StandardCopyOption.REPLACE_EXISTING);
-				Files.write(cfg.toPath(), out.getBytes(StandardCharsets.ISO_8859_1));
-			}
-		} catch (IOException e) {
-			// optional
+			g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+			g.drawImage(src, 0, 0, w, h, null);
+		} finally {
+			g.dispose();
 		}
+		return out;
 	}
 
-	private static String raiseKey(String cfg, String key, int need) {
-		if (need <= 0) {
-			return cfg;
+	/** Shrinks the HD .png of faces and hair already copied to GDB\\<cat>\\PESLab6 by earlier imports. */
+	int shrinkExistingHdTextures() {
+		if (kitGdb == null || !kitGdb.ok()) {
+			return 0;
 		}
-		java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?m)^(\\s*" + java.util.regex.Pattern.quote(key)
-				+ "\\s*=\\s*)(\\d+)").matcher(cfg);
-		if (m.find()) {
-			int cur = Integer.parseInt(m.group(2));
-			return cur >= need ? cfg : cfg.substring(0, m.start(2)) + need + cfg.substring(m.end(2));
+		int n = 0;
+		String[] cats = { "faces", "hair" };
+		for (int c = 0; c < cats.length; c++) {
+			File cd = kitGdb.categoryDir(cats[c]);
+			n += shrinkTree(cd == null ? null : new File(cd, "PESLab6"));
 		}
-		String nl = cfg.contains("\r\n") ? "\r\n" : "\n";
-		return cfg + (cfg.endsWith("\n") ? "" : nl) + key + " = " + need + nl;
+		return n;
+	}
+
+	private static int shrinkTree(File dir) {
+		File[] list = dir == null ? null : dir.listFiles();
+		int n = 0;
+		if (list == null) {
+			return 0;
+		}
+		for (int i = 0; i < list.length; i++) {
+			if (list[i].isDirectory()) {
+				n += shrinkTree(list[i]);
+			} else if (list[i].getName().toLowerCase().endsWith(".png") && list[i].length() > 600000
+					&& shrinkPng(list[i], MAX_HD_SIDE)) {
+				n++;
+			}
+		}
+		return n;
 	}
 
 	/**
@@ -1332,6 +1324,7 @@ public final class PesLab6Project {
 		try {
 			kitGdb = PatchConfig.get(of).gdb();
 			clearStalePlayerMaps();
+			shrinkExistingHdTextures();
 		} catch (IOException e) {
 			// optional cleanup: never blocks Save & Publish
 		}

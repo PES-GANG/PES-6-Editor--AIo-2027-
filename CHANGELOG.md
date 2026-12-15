@@ -2,6 +2,9 @@
 
 Every new jar adds 0.0.1 to the version (e.g. 0.0.1, 0.0.2, 0.0.3 ...).
 
+## 0.0.65 AIo (2026-12-15)
+- **Big HD faces / hair of created players are shrunk (`PesLab6Project`)**: The Den's faces are 512x512, PECH's are 1024 or 2048, and raising `fserv.cfg` limits (0.0.64) did not fix the stretched faces. Importing a team or league into a created league now scales the face / hair `.png` down to at most 1024 px (UVs are normalized, so nothing is distorted), and **Save & Publish** shrinks the ones already copied to `GDB\\faces\\PESLab6` and `GDB\\hair\\PESLab6`. 0.0.64's automatic `fserv.cfg` edit is removed.
+
 ## 0.0.64 AIo (2026-12-15)
 - **Face / hair size limit of fserv (`PesLab6Project`)**: when faces and hair are imported into created teams, the editor reads the size of their HD `.png` and raises `hd.face.max.width/height` and `hd.hair.max.width/height` in `Kitserver\\fserv.cfg` if needed (never lowers them; backup `fserv.cfg.bak-<stamp>`). The Den limits faces to 1024x2048, but PECH faces are 2048x2048, which showed stretched faces and broken hair in game.
 
