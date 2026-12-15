@@ -257,6 +257,14 @@ public final class PesLab6Project {
 		}
 		ProcessBuilder pb = new ProcessBuilder(exe.getAbsolutePath());
 		pb.directory(exe.getParentFile());
+		// The runtime loader (a child of the launcher) prints a banner with Console.WriteLine. With the default
+		// pipe nobody reads, it blocks once the 4 KB pipe buffer is full (right after ~17 banner lines), before it
+		// loads the leagues or injects anything. PESLab6's own editor redirects the loader's output to a file.
+		File logDir = new File(gameDir, ".peslab6" + File.separator + "runtime_loader");
+		File console = new File(logDir.isDirectory() ? logDir : gameDir, "PesLab6_RuntimeConsole.log");
+		pb.redirectErrorStream(true);
+		pb.redirectOutput(ProcessBuilder.Redirect.to(console));
+		pb.redirectInput(ProcessBuilder.Redirect.from(new File(System.getProperty("os.name", "").toLowerCase().contains("win") ? "NUL" : "/dev/null")));
 		pb.start();
 		return true;
 	}

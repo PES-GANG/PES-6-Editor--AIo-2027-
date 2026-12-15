@@ -2,6 +2,9 @@
 
 Every new jar adds 0.0.1 to the version (e.g. 0.0.1, 0.0.2, 0.0.3 ...).
 
+## 0.0.75 AIo (2026-12-15)
+- **"Play with new exe" no longer freezes the PESLab6 loader (the real reason extra leagues never appeared)**: the loader prints a ~4 KB startup banner with `Console.WriteLine`; the editor started the launcher with Java's default output pipe and never read it, so the loader blocked on the 17th/18th banner line (its log stopped right after `...U9_ONLY_NEW_CHANGE`) and never loaded `leagues.ini`, never validated the 64-league layout and never injected its DLLs. The output is now redirected to `.peslab6/runtime_loader/PesLab6_RuntimeConsole.log`, like PESLab6's own editor does.
+
 ## 0.0.74 AIo (2026-12-15)
 - **Virtual-id face/hair mapping for every created player (`PesLab6Project.virtualId`)**: 0.0.70 only mirrored ids 5000..5999. The virtual id is the PlayerStore slot + 0x80B8 (slot = id - 5000, minus the 391 ids 6000..6390 that belong to another bank), so ids 6391..37327 are mirrored too (slots stay below 65536). Confirmed from the fserv log for 5000..5999; 6391+ follows the same rule but has not been seen in a log yet. Large league imports now keep their real faces, hair, boots and skins for all players.
 
