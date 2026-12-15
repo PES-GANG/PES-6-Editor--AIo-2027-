@@ -38,13 +38,34 @@ public final class ExtraLeaguesProbe {
 	public static void main(String[] args) throws Exception {
 		File sandbox = Files.createTempDirectory("pes6-extra-leagues-probe-").toFile();
 		try {
-			// 1. Test PAK runtime installation if PESLab6_Contenido.pak is present
+			// 1. Test PAK runtime installation + new<Exe> launcher + Win32 icon copy
 			File pak = PesLab6RuntimeInstaller.findDefaultPak(sandbox);
 			if (pak != null && pak.isFile()) {
-				int extracted = PesLab6RuntimeInstaller.installFromPak(pak, sandbox);
+				File realExe = new File("D:\\PES 6 The Den Patch 2026-27\\PES6.exe");
+				File sandboxOrigExe = new File(sandbox, "TheDenPES6.exe");
+				if (realExe.isFile()) {
+					Files.copy(realExe.toPath(), sandboxOrigExe.toPath());
+				}
+				int extracted = PesLab6RuntimeInstaller.installFromPak(pak, sandbox, sandboxOrigExe);
 				check(extracted >= 10, "Extracted runtime files from PAK (" + extracted + ")");
 				check(PesLab6RuntimeInstaller.isInstalled(sandbox), "Runtime detected as installed");
-				check(PesLab6RuntimeInstaller.findPlayExe(sandbox) != null, "PESLab6 Play.exe located");
+				File newExe = new File(sandbox, "newTheDenPES6.exe");
+				File newIni = new File(sandbox, "newTheDenPES6.ini");
+				File linkedTxt = new File(sandbox, ".peslab6\\runtime_loader\\PESLab6_LinkedPes6.txt");
+				check(newExe.isFile(), "Injected launcher created as newTheDenPES6.exe");
+				check(newIni.isFile(), "Matching launcher config created as newTheDenPES6.ini");
+				check(linkedTxt.isFile(), "PESLab6_LinkedPes6.txt created");
+				String iniTxt = new String(Files.readAllBytes(newIni.toPath()), StandardCharsets.UTF_8);
+				check(iniTxt.contains("pes6=TheDenPES6.exe") && iniTxt.contains("loader="),
+						"newTheDenPES6.ini points to loader and TheDenPES6.exe");
+				File foundPlay = PesLab6RuntimeInstaller.findPlayExe(sandbox, sandboxOrigExe);
+				check(foundPlay != null && "newTheDenPES6.exe".equals(foundPlay.getName()),
+						"findPlayExe prefers newTheDenPES6.exe");
+				if (sandboxOrigExe.isFile()) {
+					PesLab6RuntimeInstaller.LauncherResult lr =
+							PesLab6RuntimeInstaller.ensureInjectedLauncher(sandbox, sandboxOrigExe);
+					check(lr != null && lr.iconCopied, "Copied Win32 icon resources from TheDenPES6.exe to newTheDenPES6.exe");
+				}
 			} else {
 				System.out.println("SKIP: PESLab6_Contenido.pak not found on host");
 			}

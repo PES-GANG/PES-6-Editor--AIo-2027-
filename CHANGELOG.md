@@ -2,6 +2,12 @@
 
 Every new jar adds 0.0.1 to the version (e.g. 0.0.1, 0.0.2, 0.0.3 ...).
 
+## 0.0.51 AIo (2026-12-14)
+- **Injected `new<OriginalExe>` launcher next to original game `.exe` with copied icon (`PesLab6RuntimeInstaller`, `PesLab6Project`, `ExtraLeaguesPanel`, `PesLab6Panel`)**:
+  - When installing the PESLab6 runtime from `.pak` or clicking **Save & Publish**, the Editor now creates/updates `new<OriginalExe>` (e.g. `PES6.exe` -> `newPES6.exe`, `PECH26.exe` -> `newPECH26.exe`) right next to the original game executable, along with its matching `new<OriginalBase>.ini` (`loader=` + `pes6=`) and `.peslab6/runtime_loader/PESLab6_LinkedPes6.txt`.
+  - Automatically copies all Win32 icon resources (`RT_ICON` / `RT_GROUP_ICON`) from the original game executable into `new<OriginalExe>` on Windows so it keeps the patch's icon.
+  - Updated **Play PESLab6** to launch `new<OriginalExe>` directly (and display its name on the button).
+
 ## 0.0.50 AIo (2026-12-14)
 - **PESLab6-style Add / Extra Leagues integrated inside `League/Cup` tab (`ExtraLeaguesPanel`, `LeaguePanel`, `PesLab6Project`, `PesLab6RuntimeInstaller`)**:
   - Added an **Add / Extra Leagues (PESLab6+)** sub-tab directly inside **League/Cup** with a Countries & Leagues tree (up to 64 leagues across 8 pages), move up/down ordering, country grouping, PNG league & country logos, `Show in League Mode` toggle, and per-league team management (assign/move native clubs `64-203` or create new external teams `296-3193`, up to 40 teams per league).

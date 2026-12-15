@@ -59,6 +59,7 @@ public class ExtraLeaguesPanel extends JPanel {
 	private final OptionFile of;
 	private PesLab6Project project;
 	private File gameDir;
+	private File gameExe;
 	private boolean dirty;
 	private boolean updatingUi;
 	Runnable onProjectSaved;
@@ -414,8 +415,8 @@ public class ExtraLeaguesPanel extends JPanel {
 	}
 
 	public void refresh() {
-		File exe = (of != null && of.fileName != null) ? ExeLeagues.exeOf(of) : null;
-		gameDir = exe != null ? exe.getParentFile() : null;
+		gameExe = (of != null && of.fileName != null) ? ExeLeagues.exeOf(of) : null;
+		gameDir = gameExe != null ? gameExe.getParentFile() : null;
 		updateRuntimeStatus();
 		if (gameDir == null) {
 			project = null;
@@ -445,6 +446,8 @@ public class ExtraLeaguesPanel extends JPanel {
 
 	private void updateRuntimeStatus() {
 		boolean ok = PesLab6RuntimeInstaller.isInstalled(gameDir);
+		File launcher = PesLab6RuntimeInstaller.findPlayExe(gameDir, gameExe);
+		btnPlay.setText(launcher != null ? ("Play (" + launcher.getName() + ")") : "Play PESLab6");
 		if (gameDir == null) {
 			lblRuntime.setText("Runtime: No game folder");
 			lblRuntime.setForeground(Color.GRAY);
@@ -896,12 +899,18 @@ public class ExtraLeaguesPanel extends JPanel {
 			TeamTransfer.saveDirPref("lastDir.peslabPak", pak.getParentFile());
 		}
 		try {
-			int count = PesLab6RuntimeInstaller.installFromPak(pak, gameDir);
+			int count = PesLab6RuntimeInstaller.installFromPak(pak, gameDir, gameExe);
+			File newLauncher = PesLab6RuntimeInstaller.injectedLauncherFile(gameDir, gameExe);
 			updateRuntimeStatus();
-			status.setText("Installed PESLab6 runtime (" + count + " files) into " + gameDir.getAbsolutePath() + "\\.peslab6");
+			String exeNote = (newLauncher != null && newLauncher.isFile())
+					? ("\nInjected launcher created next to original exe:\n" + newLauncher.getAbsolutePath())
+					: "";
+			status.setText("Installed PESLab6 runtime (" + count + " files) + "
+					+ (newLauncher != null ? newLauncher.getName() : "launcher"));
 			JOptionPane.showMessageDialog(this,
-					"PESLab6 runtime installed successfully (" + count + " files).\n\n"
-							+ "Next: click 'Save & Publish' and then 'Play PESLab6' to play with your extra leagues.",
+					"PESLab6 runtime installed successfully (" + count + " files)." + exeNote
+							+ "\n\nNext: click 'Save & Publish' and then launch "
+							+ (newLauncher != null ? newLauncher.getName() : "PESLab6 Play") + ".",
 					"Install PESLab6 Runtime", JOptionPane.INFORMATION_MESSAGE);
 		} catch (Exception ex) {
 			JOptionPane.showMessageDialog(this, "Could not install runtime:\n" + ex.getMessage(),
@@ -917,7 +926,9 @@ public class ExtraLeaguesPanel extends JPanel {
 		try {
 			File runtimeDir = project.saveAndPublish(of);
 			dirty = false;
+			updateRuntimeStatus();
 			rebuildTree(selectedLeague != null ? selectedLeague : selectedCountry);
+			File newLauncher = PesLab6RuntimeInstaller.findPlayExe(gameDir, gameExe);
 			status.setText("Saved project and published runtime to: " + runtimeDir.getAbsolutePath());
 			if (onProjectSaved != null) {
 				onProjectSaved.run();
@@ -926,7 +937,8 @@ public class ExtraLeaguesPanel extends JPanel {
 					"Saved PESLab6 project and published runtime snapshot:\n" + runtimeDir.getAbsolutePath()
 							+ "\n\nLeagues published: " + project.leagues.size()
 							+ (PesLab6RuntimeInstaller.isInstalled(gameDir)
-									? "\n\nRuntime is Ready — you can launch via 'Play PESLab6'."
+									? "\n\nRuntime is Ready — launch via '"
+											+ (newLauncher != null ? newLauncher.getName() : "Play PESLab6") + "'."
 									: "\n\nNote: Runtime is not installed yet. Click 'Install Runtime (.pak)...' to enable extra leagues in-game."),
 					"Save & Publish", JOptionPane.INFORMATION_MESSAGE);
 		} catch (Exception ex) {
@@ -952,9 +964,10 @@ public class ExtraLeaguesPanel extends JPanel {
 			}
 		}
 		try {
-			if (!PesLab6Project.launchPlayExe(gameDir)) {
+			if (!PesLab6Project.launchPlayExe(gameDir, gameExe)) {
 				JOptionPane.showMessageDialog(this,
-						"PESLab6 Play.exe not found in this game folder.\n"
+						"Injected launcher (new" + (gameExe != null ? gameExe.getName() : "PES6.exe")
+								+ ") not found in this game folder.\n"
 								+ "Click 'Install Runtime (.pak)...' and select PESLab6_Contenido.pak first.",
 						"Play PESLab6", JOptionPane.WARNING_MESSAGE);
 			}

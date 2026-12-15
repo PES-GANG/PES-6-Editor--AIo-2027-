@@ -327,12 +327,13 @@ public class PesLab6Panel extends JPanel {
 		File exe = of != null && of.fileName != null ? ExeLeagues.exeOf(of) : null;
 		File gd = exe != null ? exe.getParentFile() : gameDir;
 		try {
-			if (!PesLab6Project.launchPlayExe(gd)) {
-				JOptionPane.showMessageDialog(this, "PESLab6 Play.exe not found in the PES 6 game folder.",
+			if (!PesLab6Project.launchPlayExe(gd, exe)) {
+				JOptionPane.showMessageDialog(this, "Injected launcher (new" + (exe != null ? exe.getName() : "PES6.exe")
+						+ ") not found in the PES 6 game folder.",
 						"Play PESLab6", JOptionPane.WARNING_MESSAGE);
 			}
 		} catch (Exception ex) {
-			JOptionPane.showMessageDialog(this, "Could not launch PESLab6 Play.exe: " + ex.getMessage(),
+			JOptionPane.showMessageDialog(this, "Could not launch game: " + ex.getMessage(),
 					"Play PESLab6", JOptionPane.ERROR_MESSAGE);
 		}
 	}

@@ -201,9 +201,13 @@ public final class PesLab6Project {
 		return h;
 	}
 
-	/** Launch PESLab6 Play.exe next to PES6.exe or inside .peslab6/runtime_loader/. */
+	/** Launch injected new<Exe> (or PESLab6 Play.exe fallback) next to PES6.exe. */
 	public static boolean launchPlayExe(File gameDir) throws IOException {
-		File exe = PesLab6RuntimeInstaller.findPlayExe(gameDir);
+		return launchPlayExe(gameDir, null);
+	}
+
+	public static boolean launchPlayExe(File gameDir, File originalExe) throws IOException {
+		File exe = PesLab6RuntimeInstaller.findPlayExe(gameDir, originalExe);
 		if (exe == null || !exe.isFile()) {
 			return false;
 		}
@@ -515,6 +519,8 @@ public final class PesLab6Project {
 		File gd = gameDir();
 		if (gd != null) {
 			PesLab6RuntimeInstaller.writeRuntimePathLink(gd, runtimeDir);
+			File origExe = (of != null && of.fileName != null) ? ExeLeagues.exeOf(of) : new File(gd, "PES6.exe");
+			PesLab6RuntimeInstaller.ensureInjectedLauncher(gd, origExe);
 		}
 		return runtimeDir;
 	}
