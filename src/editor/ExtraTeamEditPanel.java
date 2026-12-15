@@ -472,6 +472,7 @@ final class ExtraTeamEditPanel extends JPanel {
 		}
 		TeamTransfer.saveDirPref("lastDir.teamExport", ch.getSelectedFile().getParentFile());
 		try {
+			proj.useGdb(PatchConfig.get(of).gdb());
 			int count = proj.importPes6TeamIntoExternal(ext, ch.getSelectedFile());
 			saveAndRefresh(proj, "Imported '" + ext.name + "' (" + count + " players) and published runtime.");
 			JOptionPane.showMessageDialog(owner,
@@ -500,6 +501,7 @@ final class ExtraTeamEditPanel extends JPanel {
 		}
 		TeamTransfer.saveDirPref("lastDir.teamExport", out.getParentFile());
 		try {
+			proj.useGdb(PatchConfig.get(of).gdb());
 			int count = proj.exportExternalTeamAsPes6Team(ext, lg, out);
 			JOptionPane.showMessageDialog(owner,
 					"Exported '" + ext.name + "' (" + count + " players) to:\n" + out.getAbsolutePath(),
@@ -630,6 +632,7 @@ final class ExtraTeamEditPanel extends JPanel {
 	int importFileAsNewTeam(PesLab6Project proj, PesLab6Project.League lg, File pes6team) throws Exception {
 		PesLab6Project.ExternalTeam t = proj.createDefaultExternalTeam(lg, "Imported team", null);
 		try {
+			proj.useGdb(PatchConfig.get(of).gdb());
 			return proj.importPes6TeamIntoExternal(t, pes6team);
 		} catch (Exception ex) {
 			proj.deleteExternalTeam(t.id);
@@ -663,6 +666,7 @@ final class ExtraTeamEditPanel extends JPanel {
 			PesLab6Project.ExternalTeam t = proj.createDefaultExternalTeam(lg, "Imported team", null);
 			int count;
 			try {
+				proj.useGdb(PatchConfig.get(of).gdb());
 				count = proj.importPes6TeamIntoExternal(t, ch.getSelectedFile());
 			} catch (Exception ex) {
 				proj.deleteExternalTeam(t.id);
@@ -721,6 +725,7 @@ final class ExtraTeamEditPanel extends JPanel {
 				try {
 					PesLab6Project.ExternalTeam t = proj.createDefaultExternalTeam(lg,
 							meta.getProperty("club." + i + ".name", "Team " + (i + 1)), null);
+					proj.useGdb(PatchConfig.get(of).gdb());
 					players += proj.importPes6TeamIntoExternal(t, tmp);
 					done++;
 				} finally {
@@ -767,6 +772,7 @@ final class ExtraTeamEditPanel extends JPanel {
 					File tmp = File.createTempFile("pes6team_", ".pes6team");
 					try {
 						if (ext != null) {
+							proj.useGdb(PatchConfig.get(of).gdb());
 							proj.exportExternalTeamAsPes6Team(ext, lg, tmp);
 						} else if (tid >= PesLab6Project.MIN_NATIVE_CLUB_ID && tid <= PesLab6Project.MAX_NATIVE_CLUB_ID) {
 							TeamTransfer.export(of, tid - PesLab6Project.MIN_NATIVE_CLUB_ID, tmp);

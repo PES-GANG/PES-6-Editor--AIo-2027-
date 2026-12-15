@@ -329,45 +329,42 @@ final class LeaguePackIO {
 
 	static Properties readLeagueMeta(File zipFile) throws IOException {
 		Properties p = new Properties();
-		ZipInputStream zis = new ZipInputStream(new FileInputStream(zipFile));
+		java.util.zip.ZipFile zf = new java.util.zip.ZipFile(zipFile);
 		try {
-			ZipEntry ze;
-			while ((ze = zis.getNextEntry()) != null) {
-				if ("league.properties".equals(ze.getName())) {
-					p.load(zis);
-					break;
+			ZipEntry ze = zf.getEntry("league.properties");
+			if (ze != null) {
+				InputStream in = zf.getInputStream(ze);
+				try {
+					p.load(in);
+				} finally {
+					in.close();
 				}
 			}
 		} finally {
-			zis.close();
+			zf.close();
 		}
 		return p;
 	}
 
+	/** Extracts one entry to a temp file. Random access: big packs (hundreds of MB) are not read from the start each time. */
 	static File extractZipEntry(File zipFile, String name) throws IOException {
-		ZipInputStream zis = new ZipInputStream(new FileInputStream(zipFile));
+		java.util.zip.ZipFile zf = new java.util.zip.ZipFile(zipFile);
 		try {
-			ZipEntry ze;
-			while ((ze = zis.getNextEntry()) != null) {
-				if (name.equals(ze.getName())) {
-					File tmp = File.createTempFile("pes6league_club_", ".pes6team");
-					FileOutputStream fos = new FileOutputStream(tmp);
-					try {
-						byte[] buf = new byte[8192];
-						int r;
-						while ((r = zis.read(buf)) > 0) {
-							fos.write(buf, 0, r);
-						}
-					} finally {
-						fos.close();
-					}
-					return tmp;
-				}
+			ZipEntry ze = zf.getEntry(name);
+			if (ze == null) {
+				return null;
 			}
+			File tmp = File.createTempFile("pes6league_club_", ".pes6team");
+			InputStream in = zf.getInputStream(ze);
+			try {
+				java.nio.file.Files.copy(in, tmp.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+			} finally {
+				in.close();
+			}
+			return tmp;
 		} finally {
-			zis.close();
+			zf.close();
 		}
-		return null;
 	}
 
 	static void copyFileToStream(File src, ZipOutputStream out) throws IOException {
