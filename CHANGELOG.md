@@ -2,6 +2,9 @@
 
 Every new jar adds 0.0.1 to the version (e.g. 0.0.1, 0.0.2, 0.0.3 ...).
 
+## 0.0.64 AIo (2026-12-15)
+- **Face / hair size limit of fserv (`PesLab6Project`)**: when faces and hair are imported into created teams, the editor reads the size of their HD `.png` and raises `hd.face.max.width/height` and `hd.hair.max.width/height` in `Kitserver\\fserv.cfg` if needed (never lowers them; backup `fserv.cfg.bak-<stamp>`). The Den limits faces to 1024x2048, but PECH faces are 2048x2048, which showed stretched faces and broken hair in game.
+
 ## 0.0.63 AIo (2026-12-15)
 - **Faces, hair, boots and skins of created-league players (`PesLab6Project`)**: importing a `.pes6team` / `.pes6league` into a created team now copies each player's face, hair, boots and skin (with the HD `.png`) to `GDB\\<category>\\PESLab6\\<team id> <name>` and maps them to the NEW player id (5000+) in each `map.txt` (backup `map.txt.bak-<stamp>`). Before, the players kept no face/hair at all and showed broken hair in game. Exporting a created team or league now includes those files too.
 - Save & Publish comments out any stale `map.txt` line of a created player id that does not point to a `PESLab6\\` folder.

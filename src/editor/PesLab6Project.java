@@ -736,6 +736,7 @@ public final class PesLab6Project {
 		String stamp = new java.text.SimpleDateFormat("yyyyMMdd-HHmmss").format(new java.util.Date());
 		String folder = "PESLab6\\" + t.id + " " + TeamTransfer.ascii(t.name).replaceAll("[^A-Za-z0-9 _-]+", "_").trim();
 		int copied = 0;
+		int faceW = 0, faceH = 0, hairW = 0, hairH = 0;
 		for (int c = 0; c < TeamTransfer.CATS.length; c++) {
 			String cat = TeamTransfer.CATS[c];
 			List<String> add = new ArrayList<String>();
@@ -753,8 +754,17 @@ public final class PesLab6Project {
 					continue;
 				}
 				if (dest.toLowerCase().endsWith(".bin")) {
-					copyZipEntry(zf, TeamTransfer.pngKey("gdb/" + cat + "/" + TeamTransfer.clean(rel)),
-							TeamTransfer.pngFile(out));
+					File hd = TeamTransfer.pngFile(out);
+					if (copyZipEntry(zf, TeamTransfer.pngKey("gdb/" + cat + "/" + TeamTransfer.clean(rel)), hd)) {
+						int[] wh = pngSize(hd);
+						if (wh != null && "faces".equals(cat)) {
+							faceW = Math.max(faceW, wh[0]);
+							faceH = Math.max(faceH, wh[1]);
+						} else if (wh != null && "hair".equals(cat)) {
+							hairW = Math.max(hairW, wh[0]);
+							hairH = Math.max(hairH, wh[1]);
+						}
+					}
 				}
 				copied++;
 				String line = t.roster[k] + ",\"" + dest + "\"";
@@ -771,7 +781,75 @@ public final class PesLab6Project {
 					"cleared for imported external player");
 		}
 		kitGdb.invalidate();
+		raiseFservLimits(faceW, faceH, hairW, hairH);
 		return copied;
+	}
+
+	/** Width and height of a PNG without decoding it, or null. */
+	private static int[] pngSize(File f) {
+		try {
+			javax.imageio.stream.ImageInputStream iis = ImageIO.createImageInputStream(f);
+			try {
+				java.util.Iterator<javax.imageio.ImageReader> it = ImageIO.getImageReaders(iis);
+				if (!it.hasNext()) {
+					return null;
+				}
+				javax.imageio.ImageReader r = it.next();
+				try {
+					r.setInput(iis);
+					return new int[] { r.getWidth(0), r.getHeight(0) };
+				} finally {
+					r.dispose();
+				}
+			} finally {
+				iis.close();
+			}
+		} catch (Exception e) {
+			return null;
+		}
+	}
+
+	/**
+	 * fserv ignores/garbles HD face and hair textures bigger than hd.face/hair.max.width/height in
+	 * Kitserver\\fserv.cfg (The Den: 1024x2048 faces, 2048x1024 hair, while PECH faces are 2048x2048).
+	 * Raises those limits (never lowers them); fserv.cfg is backed up first.
+	 */
+	private void raiseFservLimits(int faceW, int faceH, int hairW, int hairH) {
+		try {
+			File root = kitGdb.dir() == null ? null : kitGdb.dir().getParentFile();
+			File cfg = root == null ? null : new File(root, "fserv.cfg");
+			if (cfg == null || !cfg.isFile()) {
+				return;
+			}
+			String txt = new String(Files.readAllBytes(cfg.toPath()), StandardCharsets.ISO_8859_1);
+			String out = txt;
+			out = raiseKey(out, "hd.face.max.width", faceW);
+			out = raiseKey(out, "hd.face.max.height", faceH);
+			out = raiseKey(out, "hd.hair.max.width", hairW);
+			out = raiseKey(out, "hd.hair.max.height", hairH);
+			if (!out.equals(txt)) {
+				String stamp = new java.text.SimpleDateFormat("yyyyMMdd-HHmmss").format(new java.util.Date());
+				Files.copy(cfg.toPath(), new File(root, "fserv.cfg.bak-" + stamp).toPath(),
+						StandardCopyOption.REPLACE_EXISTING);
+				Files.write(cfg.toPath(), out.getBytes(StandardCharsets.ISO_8859_1));
+			}
+		} catch (IOException e) {
+			// optional
+		}
+	}
+
+	private static String raiseKey(String cfg, String key, int need) {
+		if (need <= 0) {
+			return cfg;
+		}
+		java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?m)^(\\s*" + java.util.regex.Pattern.quote(key)
+				+ "\\s*=\\s*)(\\d+)").matcher(cfg);
+		if (m.find()) {
+			int cur = Integer.parseInt(m.group(2));
+			return cur >= need ? cfg : cfg.substring(0, m.start(2)) + need + cfg.substring(m.end(2));
+		}
+		String nl = cfg.contains("\r\n") ? "\r\n" : "\n";
+		return cfg + (cfg.endsWith("\n") ? "" : nl) + key + " = " + need + nl;
 	}
 
 	/**
