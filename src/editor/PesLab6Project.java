@@ -250,6 +250,54 @@ public final class PesLab6Project {
 		return launchPlayExe(gameDir, null);
 	}
 
+	/** True when a process with this image name (e.g. PES6.exe) is running. Windows only; false elsewhere. */
+	static boolean isProcessRunning(String image) {
+		if (image == null || !System.getProperty("os.name", "").toLowerCase().contains("win")) {
+			return false;
+		}
+		try {
+			Process p = new ProcessBuilder("tasklist", "/FI", "IMAGENAME eq " + image, "/NH").redirectErrorStream(true)
+					.start();
+			java.io.BufferedReader br = new java.io.BufferedReader(
+					new java.io.InputStreamReader(p.getInputStream(), java.nio.charset.Charset.defaultCharset()));
+			String line;
+			boolean found = false;
+			while ((line = br.readLine()) != null) {
+				if (line.toLowerCase().startsWith(image.toLowerCase())) {
+					found = true;
+				}
+			}
+			br.close();
+			p.waitFor();
+			return found;
+		} catch (Exception e) {
+			return false;
+		}
+	}
+
+	/**
+	 * A runtime loader left over from an earlier launch keeps its log file open; a second loader then dies at once
+	 * with "file used by another process" (PesLab6_RuntimeConsole.log). Stops stale loaders before launching.
+	 * Returns false (and leaves everything alone) when the game itself is still running.
+	 */
+	public static boolean prepareForLaunch(File gameDir, File originalExe) {
+		String gameImage = originalExe != null ? originalExe.getName() : "PES6.exe";
+		if (isProcessRunning(gameImage)) {
+			return false;
+		}
+		String loader = "PesLab6_RuntimeLoader_v0_52a.exe";
+		if (isProcessRunning(loader)) {
+			try {
+				new ProcessBuilder("taskkill", "/F", "/IM", loader).redirectErrorStream(true)
+						.redirectOutput(ProcessBuilder.Redirect.to(new File(System.getProperty("os.name", "")
+								.toLowerCase().contains("win") ? "NUL" : "/dev/null"))).start().waitFor();
+				Thread.sleep(700);
+			} catch (Exception ignored) {
+			}
+		}
+		return true;
+	}
+
 	public static boolean launchPlayExe(File gameDir, File originalExe) throws IOException {
 		File exe = PesLab6RuntimeInstaller.findPlayExe(gameDir, originalExe);
 		if (exe == null || !exe.isFile()) {

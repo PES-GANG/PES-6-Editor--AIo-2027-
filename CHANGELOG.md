@@ -2,6 +2,9 @@
 
 Every new jar adds 0.0.1 to the version (e.g. 0.0.1, 0.0.2, 0.0.3 ...).
 
+## 0.0.76 AIo (2026-12-15)
+- **"Play with new exe" from the editor now works when an old loader is still running**: the 0.0.75 console log showed `IOException ... PesLab6_RuntimeLoader_NATIONAL_PAGER_2X20_V5.log ... being used by another process`: a loader left over from an earlier launch (for instance one started by hand from `newPES6.exe`) kept its log open and the new loader died instantly. The editor now stops stale `PesLab6_RuntimeLoader_v0_52a.exe` processes first, and asks to close the game if PES6 itself is still running.
+
 ## 0.0.75 AIo (2026-12-15)
 - **"Play with new exe" no longer freezes the PESLab6 loader (the real reason extra leagues never appeared)**: the loader prints a ~4 KB startup banner with `Console.WriteLine`; the editor started the launcher with Java's default output pipe and never read it, so the loader blocked on the 17th/18th banner line (its log stopped right after `...U9_ONLY_NEW_CHANGE`) and never loaded `leagues.ini`, never validated the 64-league layout and never injected its DLLs. The output is now redirected to `.peslab6/runtime_loader/PesLab6_RuntimeConsole.log`, like PESLab6's own editor does.
 
