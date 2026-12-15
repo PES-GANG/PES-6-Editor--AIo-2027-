@@ -776,14 +776,18 @@ public final class PesLab6Project {
 		return copied;
 	}
 
-	/** Largest side (px) of the face / hair HD textures of created players; The Den's fserv garbles bigger ones. */
-	static final int MAX_HD_SIDE = 1024;
+	/** Largest side (px) of the face / hair HD textures of created players. The Den's own faces are 512x512 and bigger PECH textures showed stretched faces and wrong hair in game. */
+	static final int MAX_HD_SIDE = 512;
 
 	/** Downscales a PNG in place when a side is bigger than max (texture UVs are normalized, so no distortion). */
 	static boolean shrinkPng(File f, int max) {
 		try {
+			int[] wh = pngSize(f);
+			if (wh == null || (wh[0] <= max && wh[1] <= max)) {
+				return false;
+			}
 			BufferedImage img = ImageIO.read(f);
-			if (img == null || (img.getWidth() <= max && img.getHeight() <= max)) {
+			if (img == null) {
 				return false;
 			}
 			double k = (double) max / Math.max(img.getWidth(), img.getHeight());
@@ -798,6 +802,30 @@ public final class PesLab6Project {
 			return true;
 		} catch (Exception e) {
 			return false;
+		}
+	}
+
+	/** Width and height of a PNG without decoding it, or null. */
+	private static int[] pngSize(File f) {
+		try {
+			javax.imageio.stream.ImageInputStream iis = ImageIO.createImageInputStream(f);
+			try {
+				java.util.Iterator<javax.imageio.ImageReader> it = ImageIO.getImageReaders(iis);
+				if (!it.hasNext()) {
+					return null;
+				}
+				javax.imageio.ImageReader r = it.next();
+				try {
+					r.setInput(iis);
+					return new int[] { r.getWidth(0), r.getHeight(0) };
+				} finally {
+					r.dispose();
+				}
+			} finally {
+				iis.close();
+			}
+		} catch (Exception e) {
+			return null;
 		}
 	}
 
@@ -836,8 +864,7 @@ public final class PesLab6Project {
 		for (int i = 0; i < list.length; i++) {
 			if (list[i].isDirectory()) {
 				n += shrinkTree(list[i]);
-			} else if (list[i].getName().toLowerCase().endsWith(".png") && list[i].length() > 600000
-					&& shrinkPng(list[i], MAX_HD_SIDE)) {
+			} else if (list[i].getName().toLowerCase().endsWith(".png") && shrinkPng(list[i], MAX_HD_SIDE)) {
 				n++;
 			}
 		}
