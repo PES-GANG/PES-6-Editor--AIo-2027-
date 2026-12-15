@@ -1164,8 +1164,22 @@ public final class PesLab6Project {
 					if (!gdbEmblemsDir.exists()) {
 						gdbEmblemsDir.mkdirs();
 					}
-					Files.copy(src.toPath(), new File(gdbEmblemsDir, t.id + ".png").toPath(),
-							StandardCopyOption.REPLACE_EXISTING);
+					BufferedImage big = ImageIO.read(src);
+					if (big != null) {
+						BufferedImage sm = new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB);
+						Graphics2D g64 = sm.createGraphics();
+						try {
+							g64.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+							g64.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+							g64.drawImage(big, 0, 0, 64, 64, null);
+						} finally {
+							g64.dispose();
+						}
+						ImageIO.write(sm, "png", new File(gdbEmblemsDir, t.id + ".png"));
+					} else {
+						Files.copy(src.toPath(), new File(gdbEmblemsDir, t.id + ".png").toPath(),
+								StandardCopyOption.REPLACE_EXISTING);
+					}
 				}
 			}
 		}
@@ -1189,6 +1203,11 @@ public final class PesLab6Project {
 		File gd = gameDir();
 		if (gd != null) {
 			PesLab6RuntimeInstaller.writeRuntimePathLink(gd, runtimeDir);
+			try {
+				PesLab6RuntimeInstaller.installKitserverModules(gd);
+			} catch (IOException e) {
+				System.err.println("PESLab6 Kitserver modules not installed: " + e.getMessage());
+			}
 			File origExe = (of != null && of.fileName != null) ? ExeLeagues.exeOf(of) : new File(gd, "PES6.exe");
 			PesLab6RuntimeInstaller.ensureInjectedLauncher(gd, origExe);
 		}
