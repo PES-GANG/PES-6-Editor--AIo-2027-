@@ -2,6 +2,9 @@
 
 Every new jar adds 0.0.1 to the version (e.g. 0.0.1, 0.0.2, 0.0.3 ...).
 
+## 0.0.58 AIo (2026-12-15)
+- **Fixed blank white emblems of created teams in game (`PesLab6RuntimeInstaller`, `PesLab6Project`)**: the PESLab6 loader leaves Kitserver untouched, so `PESLab6_EmblemServer.dll` / `PESLab6_KitProvider.dll` (extracted to `.peslab6/PESLab6_Data/kitserver_modules`) were never loaded and external teams showed white boxes. **Save & Publish** now copies those two modules (+ `PESLab6_EmblemServer.ini`) into the Kitserver folder and lists them in `kload.cfg` (`.bak-<date>` backups; `fserv.dll` / `bootserv.dll` are not replaced). Close the game first. Emblems copied to `GDB/PESLab6/emblems/<id>.png` are now 64x64.
+
 ## 0.0.57 AIo (2026-12-15)
 - **Import / export league packs (`.pes6league`) on extra leagues (`ExtraTeamEditPanel`, `TeamPanel`, `LeaguePackIO`)**: right-click an extra league in the `Team` tab for **Import league pack (.pes6league) here...** (adds every club of the pack as a new external team 296+ with its players, shirt numbers and emblem, up to the 40-team limit; existing teams are kept) and **Export this league as pack (.pes6league)...** (native and external teams, same pack format as the native-league export, so packs can be moved between native and extra leagues).
 

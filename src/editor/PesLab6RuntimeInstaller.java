@@ -444,6 +444,89 @@ public final class PesLab6RuntimeInstaller {
 		writeUtf8(new File(loaderDir, "PesLab6_RuntimePath.txt"), runtimeDir.getAbsolutePath() + "\r\n");
 	}
 
+	/** Kitserver modules that PESLab6 needs for external-team emblems (and kits); fserv/bootserv are NOT replaced. */
+	private static final String[] KS_MODULES = { "PESLab6_EmblemServer.dll", "PESLab6_EmblemServer.ini", "PESLab6_KitProvider.dll" };
+
+	/**
+	 * Copies PESLab6_EmblemServer / PESLab6_KitProvider from .peslab6/PESLab6_Data/kitserver_modules into the
+	 * game's Kitserver folder and lists the two DLLs in kload.cfg. Without them the in-game emblems of created
+	 * teams are blank white boxes (the PESLab6 loader leaves Kitserver untouched). Existing files and kload.cfg
+	 * are backed up as .bak-&lt;stamp&gt;. Returns a short report, or "" when nothing needed doing.
+	 */
+	public static String installKitserverModules(File gameDir) throws IOException {
+		if (gameDir == null) {
+			return "";
+		}
+		File src = new File(new File(new File(gameDir, ".peslab6"), "PESLab6_Data"), "kitserver_modules");
+		File ks = null;
+		File[] cands = { new File(gameDir, "Kitserver"), new File(gameDir, "kitserver") };
+		for (int i = 0; i < cands.length && ks == null; i++) {
+			if (cands[i].isDirectory() && new File(cands[i], "kload.cfg").isFile()) {
+				ks = cands[i];
+			}
+		}
+		if (ks == null || !src.isDirectory() || !new File(src, "PESLab6_EmblemServer.dll").isFile()) {
+			return "";
+		}
+		String stamp = ExeLeagues.stamp();
+		StringBuilder rep = new StringBuilder();
+		for (int i = 0; i < KS_MODULES.length; i++) {
+			File from = new File(src, KS_MODULES[i]);
+			File to = new File(ks, KS_MODULES[i]);
+			if (!from.isFile()) {
+				continue;
+			}
+			if (to.isFile() && to.length() == from.length()
+					&& java.util.Arrays.equals(Files.readAllBytes(to.toPath()), Files.readAllBytes(from.toPath()))) {
+				continue;
+			}
+			if (to.isFile()) {
+				Files.copy(to.toPath(), new File(ks, KS_MODULES[i] + ".bak-" + stamp).toPath(), StandardCopyOption.REPLACE_EXISTING);
+			}
+			Files.copy(from.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING);
+			rep.append("Installed ").append(KS_MODULES[i]).append(" into ").append(ks.getName()).append(".\n");
+		}
+		File cfg = new File(ks, "kload.cfg");
+		byte[] raw = Files.readAllBytes(cfg.toPath());
+		String txt = new String(raw, StandardCharsets.ISO_8859_1);
+		String[] want = { "PESLab6_KitProvider.dll", "PESLab6_EmblemServer.dll" };
+		java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?m)^DLL\\.num\\s*=\\s*(\\d+)").matcher(txt);
+		if (m.find()) {
+			int num = Integer.parseInt(m.group(1));
+			StringBuilder add = new StringBuilder();
+			int added = 0;
+			for (int i = 0; i < want.length; i++) {
+				if (!txt.toLowerCase().contains(want[i].toLowerCase()) && new File(ks, want[i]).isFile()) {
+					add.append("DLL.").append(num + added).append(" = \"kitserver\\").append(want[i]).append("\"\r\n");
+					added++;
+				}
+			}
+			if (added > 0) {
+				Files.copy(cfg.toPath(), new File(ks, "kload.cfg.bak-" + stamp).toPath(), StandardCopyOption.REPLACE_EXISTING);
+				int lastDll = -1;
+				java.util.regex.Matcher dm = java.util.regex.Pattern.compile("(?m)^DLL\\.\\d+\\s*=.*\\r?\\n?").matcher(txt);
+				while (dm.find()) {
+					lastDll = dm.end();
+				}
+				String body = txt.substring(0, m.start(1)) + (num + added) + txt.substring(m.end(1));
+				if (lastDll >= 0) {
+					int shift = String.valueOf(num + added).length() - m.group(1).length();
+					lastDll += shift;
+					if (lastDll > 0 && body.charAt(lastDll - 1) != '\n') {
+						add.insert(0, "\r\n");
+					}
+					body = body.substring(0, lastDll) + add + body.substring(lastDll);
+				} else {
+					body = body + "\r\n" + add;
+				}
+				Files.write(cfg.toPath(), body.getBytes(StandardCharsets.ISO_8859_1));
+				rep.append("Registered ").append(added).append(" PESLab6 module(s) in kload.cfg (backup kload.cfg.bak-")
+						.append(stamp).append(").\n");
+			}
+		}
+		return rep.toString().trim();
+	}
+
 	private static void writeUtf8(File f, String content) throws IOException {
 		OutputStreamWriter w = new OutputStreamWriter(new FileOutputStream(f), StandardCharsets.UTF_8);
 		try {
