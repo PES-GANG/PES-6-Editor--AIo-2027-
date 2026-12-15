@@ -1118,6 +1118,7 @@ public class Editor extends JFrame {
 				currentFile = chooser.getSelectedFile();
 				Squads.fixAll(of);
 				PatchConfig.get(of).attach(currentFile, this);
+				Fixes.offerEmblemOverrideFixOnOpen(this, of);
 				setTitle(windowTitle());
 				for (int k = 0; k < teamItems.length; k++) {
 					teamItems[k].setEnabled(true);

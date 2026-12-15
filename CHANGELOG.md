@@ -2,6 +2,9 @@
 
 Every new jar adds 0.0.1 to the version (e.g. 0.0.1, 0.0.2, 0.0.3 ...).
 
+## 0.0.56 AIo (2026-12-15)
+- **Vanilla emblem packs in afs2fs are now offered for repair as soon as an Option File is opened (`Editor`, `Fixes`, `GameEmblems`)**: an unmodified Konami 2006 `kitserver/dat/0_text.afs/unnamed_535.flg` / `unnamed_536.flg` (often copied by PESLab6 BETA 1) overrides the patch's own club emblems in game, so teams show the old emblems. Previously this was only found in Fixes (beta) or on Save & Publish. Now a dialog offers to move them to `.bak-<date>` right away (nothing is changed without confirming). Detection also works when the patch's `0_text.afs` entry is stored in a layout the Editor cannot decode, as long as it differs from the vanilla pack.
+
 ## 0.0.55 AIo (2026-12-15)
 - **Fixed patch emblems/licences being renamed to `.bak` on `Save & Publish` (`PesLab6Project.findShadowingVanillaEmblems`)**: the check for a vanilla 2006 `unnamed_535.flg` / `unnamed_536.flg` compared only the file size (94,400 B / 201,216 B). A patch's own edited emblem containers keep exactly that size, so they were flagged as vanilla and renamed, bringing back the original emblems. It now requires the SHA-256 of the unmodified Konami pack (`GameEmblems.isVanillaKonamiPack`), like Fixes (beta).
 
