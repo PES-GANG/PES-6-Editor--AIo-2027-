@@ -1016,6 +1016,12 @@ public class ExtraLeaguesPanel extends JPanel {
 			if (newExe != null && !newExe.isFile() && PesLab6RuntimeInstaller.isInstalled(gameDir)) {
 				PesLab6RuntimeInstaller.ensureInjectedLauncher(gameDir, gameExe);
 			}
+			if (!PesLab6Project.prepareForLaunch(gameDir, gameExe)) {
+				JOptionPane.showMessageDialog(this,
+						"PES 6 is still running. Close the game and press 'Play with new exe' again.",
+						"Play with new exe", JOptionPane.WARNING_MESSAGE);
+				return;
+			}
 			if (!PesLab6Project.launchPlayExe(gameDir, gameExe)) {
 				JOptionPane.showMessageDialog(this,
 						"Injected launcher (" + (newExe != null ? newExe.getName() : "newPES6.exe")
