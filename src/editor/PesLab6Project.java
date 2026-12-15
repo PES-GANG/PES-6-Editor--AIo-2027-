@@ -699,6 +699,119 @@ public final class PesLab6Project {
 		return n;
 	}
 
+	private static boolean copyZipEntry(java.util.zip.ZipFile zf, String name, File dest) throws IOException {
+		java.util.zip.ZipEntry e = zf.getEntry(name);
+		if (e == null || e.isDirectory() || name.contains("..")) {
+			return false;
+		}
+		dest.getParentFile().mkdirs();
+		java.io.InputStream in = zf.getInputStream(e);
+		try {
+			Files.copy(in, dest.toPath(), StandardCopyOption.REPLACE_EXISTING);
+		} finally {
+			in.close();
+		}
+		return true;
+	}
+
+	/**
+	 * Faces / hair / boots / skins of the imported players: copied to GDB\<cat>\PESLab6\<team> and mapped to
+	 * the NEW external player ids. Any old map.txt line of those ids (The Den may map ids 5000+ to other
+	 * players) is commented out, which is what produced broken hair on imported players.
+	 */
+	private int importPlayerAssets(ExternalTeam t, java.util.zip.ZipFile zf, java.util.Properties props)
+			throws IOException {
+		if (kitGdb == null || !kitGdb.ok()) {
+			return 0;
+		}
+		java.util.Set<Integer> ids = new HashSet<Integer>();
+		for (int k = 0; k < 32; k++) {
+			if (t.roster[k] >= 5000) {
+				ids.add(Integer.valueOf(t.roster[k]));
+			}
+		}
+		if (ids.isEmpty()) {
+			return 0;
+		}
+		String stamp = new java.text.SimpleDateFormat("yyyyMMdd-HHmmss").format(new java.util.Date());
+		String folder = "PESLab6\\" + t.id + " " + TeamTransfer.ascii(t.name).replaceAll("[^A-Za-z0-9 _-]+", "_").trim();
+		int copied = 0;
+		for (int c = 0; c < TeamTransfer.CATS.length; c++) {
+			String cat = TeamTransfer.CATS[c];
+			List<String> add = new ArrayList<String>();
+			for (int k = 0; k < 32; k++) {
+				if (t.roster[k] < 5000) {
+					continue;
+				}
+				String rel = props.getProperty("player." + k + "." + cat);
+				if (rel == null) {
+					continue;
+				}
+				String dest = folder + "\\" + TeamTransfer.asciiPath(TeamTransfer.unnest(rel));
+				File out = kitGdb.resolve(cat, dest);
+				if (out == null || !copyZipEntry(zf, "gdb/" + cat + "/" + TeamTransfer.clean(rel), out)) {
+					continue;
+				}
+				if (dest.toLowerCase().endsWith(".bin")) {
+					copyZipEntry(zf, TeamTransfer.pngKey("gdb/" + cat + "/" + TeamTransfer.clean(rel)),
+							TeamTransfer.pngFile(out));
+				}
+				copied++;
+				String line = t.roster[k] + ",\"" + dest + "\"";
+				String gl = "skins".equals(cat) ? props.getProperty("player." + k + ".gloves") : null;
+				if (gl != null) {
+					String gdest = folder + "\\" + TeamTransfer.asciiPath(TeamTransfer.unnest(gl));
+					if (copyZipEntry(zf, "gdb/skins/" + TeamTransfer.clean(gl), kitGdb.resolve(cat, gdest))) {
+						line = t.roster[k] + ", \"" + dest + "\", \"" + gdest + "\"";
+					}
+				}
+				add.add(line);
+			}
+			TeamTransfer.editMap(kitGdb, cat, ids, -1, add.isEmpty() ? null : add, stamp,
+					"cleared for imported external player");
+		}
+		kitGdb.invalidate();
+		return copied;
+	}
+
+	/**
+	 * Comments out map.txt lines (faces, hair, boots, skins) of created players that do not point to our own
+	 * GDB\\...\\PESLab6 folders. The patch may map ids 5000+ to other players, which shows broken hair on the
+	 * imported ones. Returns how many ids were cleared. Needs useGdb().
+	 */
+	int clearStalePlayerMaps() throws IOException {
+		if (kitGdb == null || !kitGdb.ok()) {
+			return 0;
+		}
+		String stamp = new java.text.SimpleDateFormat("yyyyMMdd-HHmmss").format(new java.util.Date());
+		int total = 0;
+		for (int c = 0; c < TeamTransfer.CATS.length; c++) {
+			String cat = TeamTransfer.CATS[c];
+			java.util.Set<Integer> stale = new HashSet<Integer>();
+			for (int i = 0; i < externalTeams.size(); i++) {
+				ExternalTeam t = externalTeams.get(i);
+				for (int k = 0; k < 32; k++) {
+					int pid = t.roster[k];
+					if (pid < 5000) {
+						continue;
+					}
+					String rel = kitGdb.mapped(cat, pid);
+					if (rel != null && !TeamTransfer.clean(rel).toLowerCase().startsWith("peslab6/")) {
+						stale.add(Integer.valueOf(pid));
+					}
+				}
+			}
+			if (!stale.isEmpty()) {
+				TeamTransfer.editMap(kitGdb, cat, stale, -1, null, stamp, "cleared for created player");
+				total += stale.size();
+			}
+		}
+		if (total > 0) {
+			kitGdb.invalidate();
+		}
+		return total;
+	}
+
 	/** Imports a .pes6team package (name, shortName, emblem.png, 124-byte players & shirt numbers) into an ExternalTeam. */
 	public int importPes6TeamIntoExternal(ExternalTeam t, File zipFile) throws IOException {
 		if (t == null || zipFile == null || !zipFile.isFile()) {
@@ -781,6 +894,11 @@ public final class PesLab6Project {
 			} catch (IOException ex) {
 				// kits are optional: the team itself was imported
 			}
+			try {
+				importPlayerAssets(t, zf, props);
+			} catch (IOException ex) {
+				// faces are optional: the team itself was imported
+			}
 			return importedPlayers;
 		} finally {
 			zf.close();
@@ -831,6 +949,27 @@ public final class PesLab6Project {
 			}
 
 			if (kitGdb != null && kitGdb.ok()) {
+				java.util.Set<String> storedKeys = new HashSet<String>();
+				Map<String, byte[]> af = new LinkedHashMap<String, byte[]>();
+				for (int k = 0; k < 32; k++) {
+					if (t.roster[k] < 0) {
+						continue;
+					}
+					for (int c = 0; c < TeamTransfer.CATS.length; c++) {
+						String cat = TeamTransfer.CATS[c];
+						String arel = kitGdb.mapped(cat, t.roster[k]);
+						if (arel != null && TeamTransfer.storeFile(af, storedKeys, kitGdb, cat, arel)) {
+							p.setProperty("player." + k + "." + cat, TeamTransfer.clean(arel));
+						}
+					}
+					String agl = kitGdb.mapped2("skins", t.roster[k]);
+					if (agl != null && TeamTransfer.storeFile(af, storedKeys, kitGdb, "skins", agl)) {
+						p.setProperty("player." + k + ".gloves", TeamTransfer.clean(agl));
+					}
+				}
+				for (Map.Entry<String, byte[]> ae : af.entrySet()) {
+					putZipEntry(zos, ae.getKey(), ae.getValue());
+				}
 				String rel = kitGdb.mapped("uni", t.id);
 				File kdir = rel == null ? null : kitGdb.resolve("uni", rel);
 				if (kdir != null && kdir.isDirectory()) {
@@ -1112,6 +1251,12 @@ public final class PesLab6Project {
 	/** Saves project INI files AND publishes the complete runtime/ snapshot for PesLab6_RuntimeLoader. */
 	public File saveAndPublish(OptionFile of) throws IOException {
 		ensureExtraLeagueLogos();
+		try {
+			kitGdb = PatchConfig.get(of).gdb();
+			clearStalePlayerMaps();
+		} catch (IOException e) {
+			// optional cleanup: never blocks Save & Publish
+		}
 		save();
 		return publishRuntime(of);
 	}
