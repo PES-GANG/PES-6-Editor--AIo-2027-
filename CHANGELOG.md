@@ -2,6 +2,10 @@
 
 Every new jar adds 0.0.1 to the version (e.g. 0.0.1, 0.0.2, 0.0.3 ...).
 
+## 0.0.67 AIo (2026-12-15)
+- **Created players get PESLab6's "neutral composed face" (`PesLab6Project.normalizeFaceData`)**: PESLab6's own editor rewrites the face-composition bits (record bytes 84..123, masked) of every created player. Our imports copied the 124-byte record of the other patch untouched, so the GDB face and hair were applied on top of a different head layout: stretched face, hair showing teeth and eyes. The same masked rewrite (checked against PESLab6's class on 2000 random records) is now applied to every created player when it is imported and when a project is loaded, so existing players are fixed on the next **Save & Publish**. Importing the same team over a native team always worked because that path does not go through PESLab6's player store.
+- HD face / hair limit for created players back to 1024 px (0.0.66 used 512 and lost quality for nothing).
+
 ## 0.0.66 AIo (2026-12-15)
 - **Face / hair textures of created players are now 512 px max (`PesLab6Project`)**: 0.0.65 used 1024, but faces and hair still showed wrong textures in game. The faces that work in The Den are 512x512, so imports and Save & Publish now scale every HD `.png` of `GDB\\faces\\PESLab6` and `GDB\\hair\\PESLab6` down to 512 (checked by header, only bigger files are rewritten).
 
