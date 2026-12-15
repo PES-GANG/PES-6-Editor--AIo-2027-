@@ -967,10 +967,10 @@ public final class PesLab6Project {
 			}
 			File f535 = new File(dir, "unnamed_535.flg");
 			File f536 = new File(dir, "unnamed_536.flg");
-			if (f535.isFile() && f535.length() == 94400L && seen.add(f535.getAbsolutePath().toLowerCase())) {
+			if (f535.isFile() && GameEmblems.isVanillaKonamiPack(f535) && seen.add(f535.getAbsolutePath().toLowerCase())) {
 				found.add(f535);
 			}
-			if (f536.isFile() && f536.length() == 201216L && seen.add(f536.getAbsolutePath().toLowerCase())) {
+			if (f536.isFile() && GameEmblems.isVanillaKonamiPack(f536) && seen.add(f536.getAbsolutePath().toLowerCase())) {
 				found.add(f536);
 			}
 		}
