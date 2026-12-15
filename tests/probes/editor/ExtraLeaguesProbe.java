@@ -182,7 +182,21 @@ public final class ExtraLeaguesProbe {
 					&& reloaded.externalPlayers.size() == 22,
 					"deleteExternalTeam removes team and cleans orphan players");
 
-			// 6. Smoke-instantiate LeaguePanel (clean native) & PesLab6Panel (embeds ExtraLeaguesPanel)
+			// 6. Test automatic legacy league_8.png -> assets/leagues/8/logo.png repair
+			File publishedLogo = new File(rt, "assets/leagues/8/logo.png");
+			File dataStdLogo = new File(dataDir, "assets/leagues/8/logo.png");
+			File rtLegacyLogo = new File(rt, "assets/leagues/league_8.png");
+			Files.copy(publishedLogo.toPath(), rtLegacyLogo.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+			publishedLogo.delete();
+			dataStdLogo.delete();
+			PesLab6Project legacyProj = PesLab6Project.load(dataDir, null);
+			legacyProj.findLeagueByUid(8).logoRelative = "assets/leagues/league_8.png";
+			check(legacyProj.needsRuntimeLogoRepair(), "needsRuntimeLogoRepair detects missing runtime/assets/leagues/8/logo.png");
+			legacyProj.saveAndPublish(null);
+			check(publishedLogo.isFile() && dataStdLogo.isFile() && !legacyProj.needsRuntimeLogoRepair(),
+					"Legacy runtime/assets/leagues/league_8.png migrated to assets/leagues/8/logo.png");
+
+			// 7. Smoke-instantiate LeaguePanel (clean native) & PesLab6Panel (embeds ExtraLeaguesPanel)
 			OptionFile dummyOf = new OptionFile();
 			new LeaguePanel(dummyOf);
 			PesLab6Panel plp = new PesLab6Panel(dummyOf);

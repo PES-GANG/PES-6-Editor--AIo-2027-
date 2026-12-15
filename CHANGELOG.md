@@ -2,6 +2,11 @@
 
 Every new jar adds 0.0.1 to the version (e.g. 0.0.1, 0.0.2, 0.0.3 ...).
 
+## 0.0.54 AIo (2026-12-15)
+- **Automatic league logo migration & auto-publish on Option File load and `Play with new exe` (`PesLab6Project`, `ExtraLeaguesPanel`)**:
+  - Loading an Option File whose `.peslab6` project still references legacy `assets/leagues/league_<uid>.png` (in `PESLab6_Data/` or `runtime/`) or is missing `runtime/assets/leagues/<uid>/logo.png` now automatically repairs, migrates (or generates a default shield logo if none exists), and re-publishes `runtime/` immediately on load.
+  - Clicking **Play with new exe** now always runs **Save & Publish** automatically right before launching `new<OriginalExe>`, guaranteeing `runtime/assets/leagues/<uid>/logo.png` and `emblem_registry.ini` (including `<kitserver>/PESLab6_Data/runtime/emblem_registry.ini` when `PESLab6_EmblemServer.ini` is active) are up to date without needing an extra click.
+
 ## 0.0.53 AIo (2026-12-15)
 - **Fixed extra league & created team logo loading in-game (`PesLab6Project`)**:
   - Publishes league logos to `runtime/assets/leagues/<uid>/logo.png` (and auto-migrates legacy `assets/leagues/league_<uid>.png` logos on Save & Publish) so `PesLab6_RuntimeLoader` and `PesLab6_LeagueMode` load them directly in-game.

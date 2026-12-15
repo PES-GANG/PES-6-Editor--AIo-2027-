@@ -437,12 +437,18 @@ public class ExtraLeaguesPanel extends JPanel {
 		File dataDir = PesLab6Project.dataDirOf(gameDir);
 		try {
 			project = PesLab6Project.load(dataDir, of);
+			boolean existed = new File(dataDir, "editor_project.ini").isFile();
+			boolean autoRepaired = false;
+			if (existed && project.needsRuntimeLogoRepair()) {
+				project.saveAndPublish(of);
+				autoRepaired = true;
+			}
 			dirty = false;
 			rebuildTree(null);
 			detailCards.show(detailPanel, CARD_EMPTY);
-			boolean existed = new File(dataDir, "editor_project.ini").isFile();
 			status.setText(existed
-					? "Loaded PESLab6 project: " + dataDir.getAbsolutePath()
+					? ("Loaded PESLab6 project: " + dataDir.getAbsolutePath()
+							+ (autoRepaired ? " (auto-published league logos)" : ""))
 					: "Initialized from current patch (" + project.leagues.size()
 							+ " native leagues). Click '+ League' to add more, then 'Save & Publish'.");
 		} catch (Exception ex) {
@@ -996,18 +1002,16 @@ public class ExtraLeaguesPanel extends JPanel {
 			JOptionPane.showMessageDialog(this, "Open an Option File first.");
 			return;
 		}
-		if (dirty) {
-			int ans = JOptionPane.showConfirmDialog(this,
-					"You have unpublished league changes. Save & Publish before launching?",
-					"Play with new exe", JOptionPane.YES_NO_CANCEL_OPTION);
-			if (ans == JOptionPane.CANCEL_OPTION) {
-				return;
-			}
-			if (ans == JOptionPane.YES_OPTION) {
-				saveAndPublish();
-			}
-		}
 		try {
+			if (project != null) {
+				project.saveAndPublish(of);
+				dirty = false;
+				updateRuntimeStatus();
+				rebuildTree(selectedLeague != null ? selectedLeague : selectedCountry);
+				if (onProjectSaved != null) {
+					onProjectSaved.run();
+				}
+			}
 			File newExe = PesLab6RuntimeInstaller.injectedLauncherFile(gameDir, gameExe);
 			if (newExe != null && !newExe.isFile() && PesLab6RuntimeInstaller.isInstalled(gameDir)) {
 				PesLab6RuntimeInstaller.ensureInjectedLauncher(gameDir, gameExe);
@@ -1020,7 +1024,7 @@ public class ExtraLeaguesPanel extends JPanel {
 						"Play with new exe", JOptionPane.WARNING_MESSAGE);
 			}
 		} catch (Exception ex) {
-			JOptionPane.showMessageDialog(this, "Could not launch new exe:\n" + ex.getMessage(),
+			JOptionPane.showMessageDialog(this, "Could not publish/launch new exe:\n" + ex.getMessage(),
 					"Play with new exe", JOptionPane.ERROR_MESSAGE);
 		}
 	}

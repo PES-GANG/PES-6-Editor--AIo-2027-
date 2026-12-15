@@ -1045,8 +1045,55 @@ public final class PesLab6Project {
 
 	/** Saves project INI files AND publishes the complete runtime/ snapshot for PesLab6_RuntimeLoader. */
 	public File saveAndPublish(OptionFile of) throws IOException {
+		ensureExtraLeagueLogos();
 		save();
 		return publishRuntime(of);
+	}
+
+	/** True when an existing project on disk has any extra league missing runtime/assets/leagues/<uid>/logo.png. */
+	public boolean needsRuntimeLogoRepair() {
+		if (dataDir == null || !new File(dataDir, "editor_project.ini").isFile()) {
+			return false;
+		}
+		File runtimeDir = new File(dataDir, "runtime");
+		for (int i = 0; i < leagues.size(); i++) {
+			League lg = leagues.get(i);
+			File expected = new File(runtimeDir, ("assets/leagues/" + lg.uid + "/logo.png").replace('/', File.separatorChar));
+			if (!expected.isFile()) {
+				if (!lg.original || lg.uid >= 8 || resolveLeagueLogoSource(lg) != null) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Ensures every extra league has a valid PNG logo stored at dataDir/assets/leagues/<uid>/logo.png
+	 * (migrating legacy league_<uid>.png files from dataDir or runtime/ if present, or generating a default shield).
+	 */
+	public void ensureExtraLeagueLogos() throws IOException {
+		if (dataDir == null) {
+			return;
+		}
+		for (int i = 0; i < leagues.size(); i++) {
+			League lg = leagues.get(i);
+			String stdRel = "assets/leagues/" + lg.uid + "/logo.png";
+			File stdFile = new File(dataDir, stdRel.replace('/', File.separatorChar));
+			File src = resolveLeagueLogoSource(lg);
+			if (src != null && src.isFile()) {
+				if (!src.getCanonicalPath().equalsIgnoreCase(stdFile.getCanonicalPath())) {
+					File parent = stdFile.getParentFile();
+					if (parent != null && !parent.exists()) {
+						parent.mkdirs();
+					}
+					Files.copy(src.toPath(), stdFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
+				}
+				lg.logoRelative = stdRel;
+			} else if (!lg.original || lg.uid >= 8) {
+				generateDefaultLeagueLogo(lg);
+			}
+		}
 	}
 
 	/**
@@ -1068,6 +1115,7 @@ public final class PesLab6Project {
 		}
 
 		// Publish league logos into runtime/assets/leagues/<uid>/logo.png (exact path expected by PesLab6_RuntimeLoader!)
+		ensureExtraLeagueLogos();
 		Map<Integer, String> publishedLeagueLogos = new HashMap<Integer, String>();
 		for (int i = 0; i < leagues.size(); i++) {
 			League lg = leagues.get(i);
@@ -1126,6 +1174,15 @@ public final class PesLab6Project {
 		writeRuntimeLeagues(new File(runtimeDir, "leagues.ini"), publishedLeagueLogos);
 		writeRuntimeCountries(new File(runtimeDir, "countries.ini"), publishedCountryLogos);
 		writeRuntimeRegistry(new File(runtimeDir, "registry.ini"), extPlayerCount);
+		writeEmblemServerRegistry(new File(runtimeDir, "emblem_registry.ini"), extPlayerCount);
+		File ksEmblemReg = findKitserverEmblemRegistryFile();
+		if (ksEmblemReg != null) {
+			File ksParent = ksEmblemReg.getParentFile();
+			if (ksParent != null && !ksParent.exists()) {
+				ksParent.mkdirs();
+			}
+			writeEmblemServerRegistry(ksEmblemReg, extPlayerCount);
+		}
 		writeRuntimeTeamLeagueRegistry(new File(runtimeDir, "team_league_registry.ini"), of);
 		writeRuntimeTeamAssignments(new File(runtimeDir, "PESLab6_TeamAssignments.txt"));
 
@@ -1283,6 +1340,44 @@ public final class PesLab6Project {
 					}
 				}
 				w.write("\r\n");
+			}
+		} finally {
+			w.close();
+		}
+	}
+
+	private void writeEmblemServerRegistry(File f, int extPlayerCount) throws IOException {
+		Map<Integer, Integer> leagueIdxByUid = new HashMap<Integer, Integer>();
+		for (int i = 0; i < leagues.size(); i++) {
+			leagueIdxByUid.put(Integer.valueOf(leagues.get(i).uid), Integer.valueOf(i));
+		}
+		BufferedWriter w = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(f), StandardCharsets.UTF_8));
+		try {
+			w.write("; EmblemServer registry: external teams only. Native teams use the user's own patch resources.\r\n");
+			w.write("[registry]\r\n");
+			w.write("first_external_id=" + MIN_EXTERNAL_ID + "\r\n");
+			w.write("original_team_count=0\r\n");
+			w.write("external_team_count=" + externalTeams.size() + "\r\n");
+			w.write("external_player_count=" + extPlayerCount + "\r\n\r\n");
+			for (int i = 0; i < externalTeams.size(); i++) {
+				ExternalTeam t = externalTeams.get(i);
+				Integer lIdx = leagueIdxByUid.get(Integer.valueOf(t.leagueUid));
+				int idx = lIdx != null ? lIdx.intValue() : 0;
+				League lg = findLeagueByUid(t.leagueUid);
+				int emblemKey = 0x2000 + (t.id - MIN_EXTERNAL_ID);
+				w.write("[team." + t.id + "]\r\n");
+				w.write("name=" + t.name + "\r\n");
+				w.write("short_name=" + nonNull(t.shortName, "") + "\r\n");
+				w.write("league_uid=" + t.leagueUid + "\r\n");
+				w.write("league_index=" + idx + "\r\n");
+				w.write("logical_league_index=" + idx + "\r\n");
+				w.write("league_page=" + ((idx / 8) + 1) + "\r\n");
+				w.write("physical_uid=" + (idx % 8) + "\r\n");
+				w.write("league_position=" + (idx + 1) + "\r\n");
+				w.write("team_order=" + t.order + "\r\n");
+				w.write("league_name=" + (lg != null ? lg.name : "") + "\r\n");
+				w.write(String.format("emblem_key=0x%04X\r\n", Integer.valueOf(emblemKey)));
+				w.write("badge=assets/teams/" + t.id + "/badge.png\r\n\r\n");
 			}
 		} finally {
 			w.close();
@@ -1471,13 +1566,17 @@ public final class PesLab6Project {
 		if (f != null && f.isFile()) {
 			return f;
 		}
-		File std = new File(dataDir, ("assets/leagues/" + lg.uid + "/logo.png").replace('/', File.separatorChar));
-		if (std.isFile()) {
-			return std;
-		}
-		File legacy = new File(dataDir, ("assets/leagues/league_" + lg.uid + ".png").replace('/', File.separatorChar));
-		if (legacy.isFile()) {
-			return legacy;
+		File rtDir = new File(dataDir, "runtime");
+		File[] candidates = {
+			new File(dataDir, ("assets/leagues/" + lg.uid + "/logo.png").replace('/', File.separatorChar)),
+			new File(rtDir, ("assets/leagues/" + lg.uid + "/logo.png").replace('/', File.separatorChar)),
+			new File(dataDir, ("assets/leagues/league_" + lg.uid + ".png").replace('/', File.separatorChar)),
+			new File(rtDir, ("assets/leagues/league_" + lg.uid + ".png").replace('/', File.separatorChar))
+		};
+		for (int i = 0; i < candidates.length; i++) {
+			if (candidates[i].isFile()) {
+				return candidates[i];
+			}
 		}
 		return null;
 	}
@@ -1490,6 +1589,20 @@ public final class PesLab6Project {
 		File std = new File(dataDir, ("assets/teams/" + t.id + "/badge.png").replace('/', File.separatorChar));
 		if (std.isFile()) {
 			return std;
+		}
+		return null;
+	}
+
+	private File findKitserverEmblemRegistryFile() {
+		File gd = gameDir();
+		if (gd == null || !gd.isDirectory()) {
+			return null;
+		}
+		File[] ks = { new File(gd, "kitserver"), new File(gd, "Kitserver") };
+		for (int i = 0; i < ks.length; i++) {
+			if (ks[i].isDirectory() && new File(ks[i], "PESLab6_EmblemServer.ini").isFile()) {
+				return new File(ks[i], "PESLab6_Data" + File.separator + "runtime" + File.separator + "emblem_registry.ini");
+			}
 		}
 		return null;
 	}
