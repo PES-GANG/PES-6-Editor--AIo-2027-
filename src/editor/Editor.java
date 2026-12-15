@@ -124,6 +124,8 @@ public class Editor extends JFrame {
 	private File settingsFile;
 
 	static final String VERSION = readVersion();
+	/** PESLab6 integration is switched off for now (extra leagues are not shown by the game). */
+	static final boolean PESLAB6_ENABLED = false;
 
 	/** Version written by the build (file VERSION of the project), or "dev". */
 	private static String readVersion() {
@@ -242,7 +244,9 @@ public class Editor extends JFrame {
 				pesLab6Pan.refresh();
 			}
 		};
-		tabbedPane.addTab("PESLab6 (by villapilla)", null, pesLab6Pan, null);
+		if (PESLAB6_ENABLED) {
+			tabbedPane.addTab("PESLab6 (by villapilla)", null, pesLab6Pan, null);
+		}
 		tabbedPane.addTab("PES / Shop", null, wenShop, null);
 		// Stat Adjust and OF2 Import tabs removed (0.0.9); the panels are still
 		// built because other code refreshes them.
@@ -651,7 +655,9 @@ public class Editor extends JFrame {
 				leaguePan.refresh();
 				chantsPan.refresh();
 				callPan.refresh();
-				pesLab6Pan.refresh();
+				if (PESLAB6_ENABLED) {
+					pesLab6Pan.refresh();
+				}
 				importPanel.disableAll();
 				convertItem.setEnabled(false);
 			}
@@ -778,7 +784,9 @@ public class Editor extends JFrame {
 				pesLab6Pan.playWithNewExe();
 			}
 		});
-		patchMenu.add(playLabItem);
+		if (PESLAB6_ENABLED) {
+			patchMenu.add(playLabItem);
+		}
 
 		tool.add(teamsLeaguesMenu);
 		tool.add(patchMenu);
@@ -1197,7 +1205,9 @@ public class Editor extends JFrame {
 				leaguePan.refresh();
 				chantsPan.refresh();
 				callPan.refresh();
-				pesLab6Pan.refresh();
+				if (PESLAB6_ENABLED) {
+					pesLab6Pan.refresh();
+				}
 				tabbedPane.setVisible(true);
 				importPanel.refresh();
 				csvItem.setEnabled(true);
