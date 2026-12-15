@@ -472,11 +472,11 @@ final class ExtraTeamEditPanel extends JPanel {
 		}
 		TeamTransfer.saveDirPref("lastDir.teamExport", ch.getSelectedFile().getParentFile());
 		try {
-			proj.useGdb(PatchConfig.get(of).gdb());
+			proj.useOption(of);
 			int count = proj.importPes6TeamIntoExternal(ext, ch.getSelectedFile());
 			saveAndRefresh(proj, "Imported '" + ext.name + "' (" + count + " players) and published runtime.");
 			JOptionPane.showMessageDialog(owner,
-					"Imported '" + ext.name + "' (" + count + " players + emblem) into external team ID " + ext.id + ".",
+					"Imported '" + ext.name + "' (" + count + " players + emblem) into external team ID " + ext.id + ".\n" + proj.lastImportNote,
 					"Import Team", JOptionPane.INFORMATION_MESSAGE);
 		} catch (Exception ex) {
 			JOptionPane.showMessageDialog(owner, "Could not import .pes6team:\n" + ex.getMessage(),
@@ -501,7 +501,7 @@ final class ExtraTeamEditPanel extends JPanel {
 		}
 		TeamTransfer.saveDirPref("lastDir.teamExport", out.getParentFile());
 		try {
-			proj.useGdb(PatchConfig.get(of).gdb());
+			proj.useOption(of);
 			int count = proj.exportExternalTeamAsPes6Team(ext, lg, out);
 			JOptionPane.showMessageDialog(owner,
 					"Exported '" + ext.name + "' (" + count + " players) to:\n" + out.getAbsolutePath(),
@@ -632,7 +632,7 @@ final class ExtraTeamEditPanel extends JPanel {
 	int importFileAsNewTeam(PesLab6Project proj, PesLab6Project.League lg, File pes6team) throws Exception {
 		PesLab6Project.ExternalTeam t = proj.createDefaultExternalTeam(lg, "Imported team", null);
 		try {
-			proj.useGdb(PatchConfig.get(of).gdb());
+			proj.useOption(of);
 			return proj.importPes6TeamIntoExternal(t, pes6team);
 		} catch (Exception ex) {
 			proj.deleteExternalTeam(t.id);
@@ -666,7 +666,7 @@ final class ExtraTeamEditPanel extends JPanel {
 			PesLab6Project.ExternalTeam t = proj.createDefaultExternalTeam(lg, "Imported team", null);
 			int count;
 			try {
-				proj.useGdb(PatchConfig.get(of).gdb());
+				proj.useOption(of);
 				count = proj.importPes6TeamIntoExternal(t, ch.getSelectedFile());
 			} catch (Exception ex) {
 				proj.deleteExternalTeam(t.id);
@@ -674,7 +674,7 @@ final class ExtraTeamEditPanel extends JPanel {
 			}
 			saveAndRefresh(proj, "Imported '" + t.name + "' (" + count + " players) into '" + lg.name + "' and published runtime.");
 			JOptionPane.showMessageDialog(owner, "Imported '" + t.name + "' (" + count + " players + emblem) as new team ID "
-					+ t.id + " in '" + lg.name + "'.", "Import Team", JOptionPane.INFORMATION_MESSAGE);
+					+ t.id + " in '" + lg.name + "'.\n" + proj.lastImportNote, "Import Team", JOptionPane.INFORMATION_MESSAGE);
 		} catch (Exception ex) {
 			JOptionPane.showMessageDialog(owner, "Could not import .pes6team:\n" + ex.getMessage(),
 					"Import Team", JOptionPane.ERROR_MESSAGE);
@@ -713,6 +713,7 @@ final class ExtraTeamEditPanel extends JPanel {
 			}
 			int done = 0;
 			int players = 0;
+			proj.nativeImportedTotal = 0;
 			for (int i = 0; i < count && done < todo; i++) {
 				String entry = meta.getProperty("club." + i + ".file");
 				if (entry == null) {
@@ -725,7 +726,7 @@ final class ExtraTeamEditPanel extends JPanel {
 				try {
 					PesLab6Project.ExternalTeam t = proj.createDefaultExternalTeam(lg,
 							meta.getProperty("club." + i + ".name", "Team " + (i + 1)), null);
-					proj.useGdb(PatchConfig.get(of).gdb());
+					proj.useOption(of);
 					players += proj.importPes6TeamIntoExternal(t, tmp);
 					done++;
 				} finally {
@@ -734,7 +735,10 @@ final class ExtraTeamEditPanel extends JPanel {
 			}
 			saveAndRefresh(proj, "Imported " + done + " team(s) into '" + lg.name + "' and published runtime.");
 			JOptionPane.showMessageDialog(owner, "Imported " + done + " of " + count + " team(s) (" + players
-					+ " players) into '" + lg.name + "'.", "Import League Pack", JOptionPane.INFORMATION_MESSAGE);
+					+ " players) into '" + lg.name + "'."
+					+ (proj.nativeImportedTotal > 0 ? "\n\n" + proj.nativeImportedTotal
+					+ " player(s) were written as native Option File players: use File > Save to save the Option File." : ""),
+					"Import League Pack", JOptionPane.INFORMATION_MESSAGE);
 		} catch (Exception ex) {
 			JOptionPane.showMessageDialog(owner, "Could not import league pack:\n" + ex.getMessage(),
 					"Import League Pack", JOptionPane.ERROR_MESSAGE);
@@ -772,7 +776,7 @@ final class ExtraTeamEditPanel extends JPanel {
 					File tmp = File.createTempFile("pes6team_", ".pes6team");
 					try {
 						if (ext != null) {
-							proj.useGdb(PatchConfig.get(of).gdb());
+							proj.useOption(of);
 							proj.exportExternalTeamAsPes6Team(ext, lg, tmp);
 						} else if (tid >= PesLab6Project.MIN_NATIVE_CLUB_ID && tid <= PesLab6Project.MAX_NATIVE_CLUB_ID) {
 							TeamTransfer.export(of, tid - PesLab6Project.MIN_NATIVE_CLUB_ID, tmp);

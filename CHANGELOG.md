@@ -2,6 +2,9 @@
 
 Every new jar adds 0.0.1 to the version (e.g. 0.0.1, 0.0.2, 0.0.3 ...).
 
+## 0.0.69 AIo (2026-12-15)
+- **Imported teams in created leagues now use native Option File players**: the other patch's players are written as real players of the Option File (free ids / players without a team, like a normal team import) and the created team's roster points to them, so the game draws them through `fserv` with their real GDB faces, hair, boots and skins. Created players (ids 5000+) never go through `fserv`, which is why their faces looked wrong. Players that do not fit fall back to created players. After importing, **File > Save** the Option File, then Save & Publish. Export of such teams reads the native records from the Option File.
+
 ## 0.0.68 AIo (2026-12-15)
 - **Fixed appearance of created players (`PesLab6Project.normalizeFaceData`)**: PESLab6's editor also forces skin colour 0, hair model 108, hair colour 7 and socks 1 in the record of every created player (class `FixedCreatedPlayerAppearanceSupport`). 0.0.67 only did the "neutral composed face" part. Both rules together are now applied to created players on import and on project load (checked against PESLab6's classes on 3000 random records, both orders). The `fserv` log of a match shows that created players (ids 5000+) never go through `fserv`, so their GDB faces are not used by the game; the record bits decide how the head is drawn.
 

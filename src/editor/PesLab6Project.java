@@ -712,6 +712,34 @@ public final class PesLab6Project {
 		kitGdb = g;
 	}
 
+	/** Option File of the editor: imported players become NATIVE players of it (real faces through fserv). */
+	private OptionFile kitOf;
+	/** Ids imported as native players by the current import (their GDB faces are copied and mapped). */
+	private final java.util.Set<Integer> importedNativeIds = new HashSet<Integer>();
+	/** Short report of the last import (native players written into the Option File). */
+	public String lastImportNote = "";
+	/** Total native players written by imports since the project was opened. */
+	public int nativeImportedTotal;
+
+	void useOption(OptionFile of) {
+		kitOf = of;
+		kitGdb = of == null ? null : PatchConfig.get(of).gdb();
+	}
+
+	/** Native player ids already taken by created teams. */
+	private java.util.Set<Integer> nativeIdsOfCreatedTeams() {
+		java.util.Set<Integer> r = new HashSet<Integer>();
+		for (int i = 0; i < externalTeams.size(); i++) {
+			ExternalTeam t = externalTeams.get(i);
+			for (int k = 0; k < 32; k++) {
+				if (t.roster[k] > 0 && t.roster[k] < 5000) {
+					r.add(Integer.valueOf(t.roster[k]));
+				}
+			}
+		}
+		return r;
+	}
+
 	/** Copies the gdb/uni/ entries of a .pes6team into GDB\\uni\\PESLab6\\<id> <name> and maps the team id to it. */
 	private int importKitFolder(ExternalTeam t, java.util.zip.ZipFile zf) throws IOException {
 		if (kitGdb == null || !kitGdb.ok()) {
@@ -779,7 +807,7 @@ public final class PesLab6Project {
 		}
 		java.util.Set<Integer> ids = new HashSet<Integer>();
 		for (int k = 0; k < 32; k++) {
-			if (t.roster[k] >= 5000) {
+			if (t.roster[k] >= 5000 || importedNativeIds.contains(Integer.valueOf(t.roster[k]))) {
 				ids.add(Integer.valueOf(t.roster[k]));
 			}
 		}
@@ -793,7 +821,7 @@ public final class PesLab6Project {
 			String cat = TeamTransfer.CATS[c];
 			List<String> add = new ArrayList<String>();
 			for (int k = 0; k < 32; k++) {
-				if (t.roster[k] < 5000) {
+				if (!ids.contains(Integer.valueOf(t.roster[k]))) {
 					continue;
 				}
 				String rel = props.getProperty("player." + k + "." + cat);
@@ -999,9 +1027,38 @@ public final class PesLab6Project {
 			removeOrphanExternalPlayers();
 
 			int importedPlayers = 0;
+			importedNativeIds.clear();
+			lastImportNote = "";
+			java.util.List<Integer> nativeIds = new ArrayList<Integer>();
+			if (kitOf != null && kitGdb != null && kitGdb.ok()) {
+				int want = 0;
+				for (int k = 0; k < 32; k++) {
+					byte[] r0 = readZipBytes(zf, "players/" + k + ".bin");
+					if (r0 != null && r0.length == PLAYER_STORE_RECORD_SIZE) {
+						want++;
+					}
+				}
+				TeamTransfer.Alloc al = TeamTransfer.allocateFree(kitOf, nativeIdsOfCreatedTeams(), want);
+				nativeIds.addAll(al.ids);
+				if (!nativeIds.isEmpty()) {
+					nativeImportedTotal += nativeIds.size();
+					lastImportNote = nativeIds.size() + " player(s) were written as NATIVE players of the Option File ("
+							+ al.unused + " free ids, " + al.freeAgents
+							+ " replaced players without a team). Save the Option File (File > Save).";
+				}
+			}
+			int nativeUsed = 0;
 			for (int k = 0; k < 32; k++) {
 				byte[] rec = readZipBytes(zf, "players/" + k + ".bin");
 				if (rec == null || rec.length != PLAYER_STORE_RECORD_SIZE) {
+					continue;
+				}
+				if (nativeUsed < nativeIds.size()) {
+					int nid = nativeIds.get(nativeUsed++).intValue();
+					System.arraycopy(rec, 0, kitOf.data, TeamTransfer.playerAdr(nid), PLAYER_STORE_RECORD_SIZE);
+					t.roster[k] = nid;
+					importedNativeIds.add(Integer.valueOf(nid));
+					importedPlayers++;
 					continue;
 				}
 				int newPid = nextExternalPlayerId();
@@ -1084,9 +1141,20 @@ public final class PesLab6Project {
 					continue;
 				}
 				ExternalPlayer ep = findExternalPlayerById(pid);
-				byte[] rec = ep != null ? ep.record : buildDummyPlayerRecord("Dummy " + (k + 1), k);
+				byte[] rec = ep != null ? ep.record : null;
+				String pname = ep != null ? ep.name : null;
+				if (rec == null && kitOf != null && pid > 0 && pid < 5000
+						&& TeamTransfer.playerAdr(pid) + PLAYER_STORE_RECORD_SIZE <= kitOf.data.length) {
+					rec = new byte[PLAYER_STORE_RECORD_SIZE];
+					System.arraycopy(kitOf.data, TeamTransfer.playerAdr(pid), rec, 0, PLAYER_STORE_RECORD_SIZE);
+					pname = extractPlayerName(rec, pid);
+				}
+				if (rec == null) {
+					rec = buildDummyPlayerRecord("Dummy " + (k + 1), k);
+					pname = "Dummy " + (k + 1);
+				}
 				p.setProperty("player." + k + ".id", String.valueOf(pid));
-				p.setProperty("player." + k + ".name", ep != null ? ep.name : ("Dummy " + (k + 1)));
+				p.setProperty("player." + k + ".name", pname);
 				putZipEntry(zos, "players/" + k + ".bin", rec);
 				exportedPlayers++;
 			}
