@@ -326,6 +326,22 @@ final class Fixes {
 		return ofChanged || todo.contains("emblems");
 	}
 
+	/**
+	 * Called when an Option File is opened: if an accidental vanilla Konami emblem pack
+	 * (unnamed_535/536.flg) shadows the patch's emblems in afs2fs, offers the fix at once.
+	 * Silent when nothing is found. Returns true when files were moved.
+	 */
+	static boolean offerEmblemOverrideFixOnOpen(Component parent, OptionFile of) {
+		try {
+			if (GameEmblems.findShadowingVanillaOverrides(of).isEmpty()) {
+				return false;
+			}
+		} catch (RuntimeException e) {
+			return false;
+		}
+		return emblemOverrideDialog(parent, of);
+	}
+
 	/** Fixes > Restore patch emblems shadowed by vanilla unnamed_535/536.flg in afs2fs. */
 	static boolean emblemOverrideDialog(Component parent, OptionFile of) {
 		final String title = "Restore patch emblems (afs2fs #535/#536)";

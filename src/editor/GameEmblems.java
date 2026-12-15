@@ -84,7 +84,9 @@ public final class GameEmblems {
 			if (arch == null || arch.length == looseFile.length() && sha256Hex(arch).equals(sha256Hex(readAll(looseFile)))) {
 				return false;
 			}
-			return isValidClubPack(unwrap(arch));
+			// The patch's own entry differs from the vanilla pack: the loose vanilla file shadows it.
+			// (Some patches store it in a layout unwrap() does not recognise, so size is enough.)
+			return isValidClubPack(unwrap(arch)) || arch.length >= 1024;
 		} catch (IOException e) {
 			return false;
 		}
