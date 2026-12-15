@@ -1039,7 +1039,22 @@ public class TeamPanel extends JPanel implements ActionListener,
 				extraPan.deleteLeagueAction(el.project, el.league);
 			}
 		});
+		javax.swing.JMenuItem impLg = new javax.swing.JMenuItem("Import league pack (.pes6league) here...");
+		impLg.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent a) {
+				extraPan.importLeaguePackAction(el.project, el.league);
+			}
+		});
+		javax.swing.JMenuItem expLg = new javax.swing.JMenuItem("Export this league as pack (.pes6league)...");
+		expLg.setEnabled(el.league != null && !el.league.teamIds.isEmpty());
+		expLg.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent a) {
+				extraPan.exportLeaguePackAction(el.project, el.league);
+			}
+		});
 		hm.add(add);
+		hm.add(impLg);
+		hm.add(expLg);
 		hm.add(so);
 		hm.add(logo);
 		hm.addSeparator();

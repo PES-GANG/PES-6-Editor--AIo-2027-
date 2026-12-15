@@ -252,7 +252,7 @@ final class LeaguePackIO {
 		return p;
 	}
 
-	private static File extractZipEntry(File zipFile, String name) throws IOException {
+	static File extractZipEntry(File zipFile, String name) throws IOException {
 		ZipInputStream zis = new ZipInputStream(new FileInputStream(zipFile));
 		try {
 			ZipEntry ze;
@@ -278,7 +278,7 @@ final class LeaguePackIO {
 		return null;
 	}
 
-	private static void copyFileToStream(File src, ZipOutputStream out) throws IOException {
+	static void copyFileToStream(File src, ZipOutputStream out) throws IOException {
 		InputStream in = new FileInputStream(src);
 		try {
 			byte[] buf = new byte[8192];
