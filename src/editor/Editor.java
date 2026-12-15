@@ -235,11 +235,19 @@ public class Editor extends JFrame {
 		leaguePan.extraLeaguesPan.onProjectSaved = new Runnable() {
 			public void run() {
 				pesLab6Pan.refresh();
+				teamPan.refresh();
 			}
 		};
 		pesLab6Pan.onProjectSaved = new Runnable() {
 			public void run() {
 				leaguePan.extraLeaguesPan.refresh();
+				teamPan.refresh();
+			}
+		};
+		teamPan.onExtraProjectChanged = new Runnable() {
+			public void run() {
+				leaguePan.extraLeaguesPan.refresh();
+				pesLab6Pan.refresh();
 			}
 		};
 		tabbedPane.addTab("PESLab6", null, pesLab6Pan, null);

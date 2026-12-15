@@ -2,6 +2,17 @@
 
 Every new jar adds 0.0.1 to the version (e.g. 0.0.1, 0.0.2, 0.0.3 ...).
 
+## 0.0.52 AIo (2026-12-14)
+- **Fixed `team_league_registry.ini` reciprocity so extra leagues load in-game (`PesLab6Project`)**:
+  - Added the required `[meta]` totals (`team_count`, `native_team_count`, `external_team_count`, `max_team_id`) and per-team reciprocity fields (`league_position`, `team_order`) expected by `PesLab6_RuntimeLoader_v0_52a.exe`, eliminating the `UNIVERSAL_REGISTRY_NOT_LOADED` / `TEAM_POSITION_RECIPROCITY_FAIL` fatal error.
+- **Automatic defaults for new extra leagues & teams (`PesLab6Project`, `ExtraLeaguesPanel`)**:
+  - Clicking **+ League** (even with blank/default input) now automatically creates a default name (`New League N`), a generated default shield PNG logo, a default external team (`Dummy FC`, ID `296+`), and **22 playable external players** (`Dummy 1`..`Dummy 22` with default shirt numbers `1..22`) written into `PESLab6_PlayerStore.bin` and `PESLab6_TeamAssignments.txt`.
+  - Adding any new external team also pre-populates 22 `Dummy` players (`1..22`) so it passes PESLab6's playable roster gate (16..32 players).
+- **Extra Leagues & Teams directly inside the `Team` tab (`TeamPanel`, `ExtraTeamEditPanel`, `Editor`)**:
+  - Added extra league headers and their teams to the `Team` list so newly added leagues appear right alongside native leagues, with an embedded panel to rename the league, change its PNG logo, add teams, rename external teams/short names, edit the 22 Dummy players' names & shirt numbers, and **Save & Publish Runtime** directly from `Team`.
+- **Automatic patch emblem/license protection (`PesLab6Project`, `ExtraLeaguesPanel`)**:
+  - On **Save & Publish**, detects accidental vanilla 2006 `unnamed_535.flg` (`94,400` B) / `unnamed_536.flg` (`201,216` B) files inside `kitserver/dat/0_text.afs/` shadowing the patch's real emblems in-game and offers one-click restoration (`.bak` backup).
+
 ## 0.0.51 AIo (2026-12-14)
 - **Injected `new<OriginalExe>` launcher next to original game `.exe` with copied icon (`PesLab6RuntimeInstaller`, `PesLab6Project`, `ExtraLeaguesPanel`, `PesLab6Panel`)**:
   - When installing the PESLab6 runtime from `.pak` or clicking **Save & Publish**, the Editor now creates/updates `new<OriginalExe>` (e.g. `PES6.exe` -> `newPES6.exe`, `PECH26.exe` -> `newPECH26.exe`) right next to the original game executable, along with its matching `new<OriginalBase>.ini` (`loader=` + `pes6=`) and `.peslab6/runtime_loader/PESLab6_LinkedPes6.txt`.

@@ -616,11 +616,14 @@ public class ExtraLeaguesPanel extends JPanel {
 			JOptionPane.showMessageDialog(this, "Maximum of " + PesLab6Project.MAX_LEAGUES + " leagues reached.");
 			return;
 		}
-		String name = JOptionPane.showInputDialog(this, "New league name (max 31 UTF-8 bytes):");
-		if (name == null || name.trim().isEmpty()) {
+		String suggested = "New League " + (project.leagues.size() + 1);
+		Object input = JOptionPane.showInputDialog(this,
+				"New league name (leave default or blank for automatic name, default logo, Dummy FC + 22 Dummy players):",
+				"Add Extra League", JOptionPane.PLAIN_MESSAGE, null, null, suggested);
+		if (input == null) {
 			return;
 		}
-		String clean = name.trim();
+		String clean = input.toString().trim();
 		if (clean.getBytes(StandardCharsets.UTF_8).length > PesLab6Project.MAX_LEAGUE_NAME_BYTES) {
 			JOptionPane.showMessageDialog(this, "Name exceeds 31 UTF-8 bytes.", "Add League", JOptionPane.WARNING_MESSAGE);
 			return;
@@ -631,10 +634,14 @@ public class ExtraLeaguesPanel extends JPanel {
 		} else if (selectedLeague != null) {
 			countryUid = selectedLeague.countryUid;
 		}
-		PesLab6Project.League lg = new PesLab6Project.League(project.nextLeagueUid(), countryUid, clean, false);
-		project.leagues.add(lg);
-		markDirty("Added league '" + clean + "' (UID " + lg.uid + "). Click 'Save & Publish' to apply.");
-		rebuildTree(lg);
+		try {
+			PesLab6Project.League lg = project.createDefaultExtraLeague(clean, countryUid);
+			markDirty("Added league '" + lg.name + "' (default logo + Dummy FC with 22 Dummy players). Click 'Save & Publish'.");
+			rebuildTree(lg);
+		} catch (Exception ex) {
+			JOptionPane.showMessageDialog(this, "Could not add league: " + ex.getMessage(),
+					"Add League", JOptionPane.ERROR_MESSAGE);
+		}
 	}
 
 	private void addCountry() {
@@ -824,20 +831,22 @@ public class ExtraLeaguesPanel extends JPanel {
 			JOptionPane.showMessageDialog(this, "No free external team IDs in 296..3193.");
 			return;
 		}
-		String name = JOptionPane.showInputDialog(this,
-				"New external team name (ID " + id + ") for '" + selectedLeague.name + "':");
-		if (name == null || name.trim().isEmpty()) {
+		String suggested = "Dummy FC " + (selectedLeague.teamIds.size() + 1);
+		Object input = JOptionPane.showInputDialog(this,
+				"New external team name (ID " + id + ") for '" + selectedLeague.name + "'\n(Includes 22 Dummy players & numbers 1-22):",
+				"Add External Team", JOptionPane.PLAIN_MESSAGE, null, null, suggested);
+		if (input == null) {
 			return;
 		}
-		String clean = name.trim();
-		String shortName = clean.length() >= 3 ? clean.substring(0, 3).toUpperCase() : clean.toUpperCase();
-		PesLab6Project.ExternalTeam t = new PesLab6Project.ExternalTeam(id, clean, shortName, selectedLeague.uid);
-		t.order = selectedLeague.teamIds.size();
-		project.externalTeams.add(t);
-		selectedLeague.teamIds.add(Integer.valueOf(id));
-		markDirty("Created external team [" + id + "] " + clean + " in '" + selectedLeague.name + "'.");
-		refreshLeagueTeamsList(selectedLeague);
-		rebuildTree(selectedLeague);
+		try {
+			PesLab6Project.ExternalTeam t = project.createDefaultExternalTeam(selectedLeague, input.toString().trim(), null);
+			markDirty("Created external team [" + t.id + "] " + t.name + " (22 Dummy players) in '" + selectedLeague.name + "'.");
+			refreshLeagueTeamsList(selectedLeague);
+			rebuildTree(selectedLeague);
+		} catch (Exception ex) {
+			JOptionPane.showMessageDialog(this, "Could not add external team: " + ex.getMessage(),
+					"Add External Team", JOptionPane.ERROR_MESSAGE);
+		}
 	}
 
 	private void removeSelectedTeamFromLeague() {
@@ -926,6 +935,7 @@ public class ExtraLeaguesPanel extends JPanel {
 		try {
 			File runtimeDir = project.saveAndPublish(of);
 			dirty = false;
+			checkAndOfferRestoreVanillaEmblems();
 			updateRuntimeStatus();
 			rebuildTree(selectedLeague != null ? selectedLeague : selectedCountry);
 			File newLauncher = PesLab6RuntimeInstaller.findPlayExe(gameDir, gameExe);
@@ -974,6 +984,22 @@ public class ExtraLeaguesPanel extends JPanel {
 		} catch (Exception ex) {
 			JOptionPane.showMessageDialog(this, "Could not launch PESLab6 Play.exe:\n" + ex.getMessage(),
 					"Play PESLab6", JOptionPane.ERROR_MESSAGE);
+		}
+	}
+
+	private void checkAndOfferRestoreVanillaEmblems() {
+		java.util.List<File> shadowed = PesLab6Project.findShadowingVanillaEmblems(gameDir);
+		if (shadowed.isEmpty()) {
+			return;
+		}
+		int ans = JOptionPane.showConfirmDialog(this,
+				"Detected unmodified 2006 Konami emblem files (unnamed_535.flg / unnamed_536.flg)\n"
+						+ "inside kitserver\\dat\\0_text.afs\\ that override your patch's real emblems/licenses in-game.\n\n"
+						+ "Rename them to .bak so your patch's real emblems appear in-game?",
+				"Restore Patch Emblems", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+		if (ans == JOptionPane.YES_OPTION) {
+			int n = PesLab6Project.restoreShadowedVanillaEmblems(gameDir);
+			status.setText("Restored patch emblems (backed up " + n + " vanilla .flg file(s)).");
 		}
 	}
 

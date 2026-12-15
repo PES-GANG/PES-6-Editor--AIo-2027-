@@ -29,6 +29,7 @@ import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseListener;
+import java.io.File;
 
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -366,6 +367,24 @@ public class TeamPanel extends JPanel implements ActionListener,
 					}
 					return c;
 				}
+				if (v instanceof ExtraLeagueRow) {
+					ExtraLeagueRow el = (ExtraLeagueRow) v;
+					String label = " " + el.league.name + "  [Extra]   (" + el.league.teamIds.size()
+							+ "/" + PesLab6Project.MAX_TEAMS_PER_LEAGUE + ")";
+					JLabel c = (JLabel) super.getListCellRendererComponent(l, label, idx, sel, foc);
+					c.setFont(c.getFont().deriveFont(java.awt.Font.BOLD));
+					if (!sel) {
+						c.setBackground(new Color(0x4A, 0x2E, 0x7A));
+						c.setForeground(Color.WHITE);
+					}
+					return c;
+				}
+				if (v instanceof ExtraTeamRow) {
+					ExtraTeamRow et = (ExtraTeamRow) v;
+					String name = et.project.resolveTeamName(of, et.teamId, et.extTeam);
+					String tag = et.extTeam != null ? ("  [" + et.teamId + "]") : ("  [Native " + et.teamId + "]");
+					return super.getListCellRendererComponent(l, "     " + name + tag, idx, sel, foc);
+				}
 				int t = v instanceof Integer ? ((Integer) v).intValue() : -1;
 				String txt = t >= 0 && t < listText.length && listText[t] != null ? listText[t] : String.valueOf(v);
 				return super.getListCellRendererComponent(l, "     " + txt, idx, sel, foc);
@@ -480,9 +499,11 @@ public class TeamPanel extends JPanel implements ActionListener,
 		info.add(patchLabel);
 		leaguePan = new LeagueEditPanel(of, this);
 		nationalPan = new NationalEditPanel(of, this);
+		extraPan = new ExtraTeamEditPanel(of, this);
 		cards.add(panel3, "team");
 		cards.add(nationalPan, "national");
 		cards.add(leaguePan, "league");
+		cards.add(extraPan, "extra");
 		JPanel empty = new JPanel(new BorderLayout());
 		JLabel hint = new JLabel("<html><center>Choose a team, or a league title to change its name and logos."
 				+ "<br>Right click on a team: squad and tactics, export and import.</center></html>",
@@ -502,6 +523,34 @@ public class TeamPanel extends JPanel implements ActionListener,
 	private LeagueEditPanel leaguePan;
 
 	private NationalEditPanel nationalPan;
+
+	private ExtraTeamEditPanel extraPan;
+
+	Runnable onExtraProjectChanged;
+
+	static final class ExtraLeagueRow {
+		final PesLab6Project project;
+		final PesLab6Project.League league;
+
+		ExtraLeagueRow(PesLab6Project p, PesLab6Project.League l) {
+			this.project = p;
+			this.league = l;
+		}
+	}
+
+	static final class ExtraTeamRow {
+		final PesLab6Project project;
+		final PesLab6Project.League league;
+		final int teamId;
+		final PesLab6Project.ExternalTeam extTeam;
+
+		ExtraTeamRow(PesLab6Project p, PesLab6Project.League l, int id, PesLab6Project.ExternalTeam ext) {
+			this.project = p;
+			this.league = l;
+			this.teamId = id;
+			this.extTeam = ext;
+		}
+	}
 
 	private void showCard(String name) {
 		cardLayout.show(cards, name);
@@ -558,12 +607,44 @@ public class TeamPanel extends JPanel implements ActionListener,
 				rows.add(Integer.valueOf(t));
 			}
 		}
+		appendExtraLeaguesToRows();
 		ok = false;
 		list.setListData(rows.toArray());
 		showCard("empty");
 		ok = true;
 		updateInfo();
 
+	}
+
+	/** Appends PESLab6 extra leagues (uid >= 8) and their teams to the Team list so they can be edited directly here. */
+	private void appendExtraLeaguesToRows() {
+		if (of == null || of.fileName == null) {
+			return;
+		}
+		File exe = ExeLeagues.exeOf(of);
+		if (exe == null || exe.getParentFile() == null) {
+			return;
+		}
+		File dataDir = PesLab6Project.dataDirOf(exe.getParentFile());
+		if (dataDir == null || !new File(dataDir, "editor_project.ini").isFile()) {
+			return;
+		}
+		try {
+			PesLab6Project proj = PesLab6Project.load(dataDir, of);
+			for (int i = 0; i < proj.leagues.size(); i++) {
+				PesLab6Project.League lg = proj.leagues.get(i);
+				if (lg.original && lg.uid < 8) {
+					continue;
+				}
+				rows.add(new ExtraLeagueRow(proj, lg));
+				for (int k = 0; k < lg.teamIds.size(); k++) {
+					int tid = lg.teamIds.get(k).intValue();
+					PesLab6Project.ExternalTeam ext = proj.findExternalTeamById(tid);
+					rows.add(new ExtraTeamRow(proj, lg, tid, ext));
+				}
+			}
+		} catch (Exception ignored) {
+		}
 	}
 
 	/** Applies the edited club name and/or 3-letter short name and stays on the club. */
@@ -639,6 +720,22 @@ public class TeamPanel extends JPanel implements ActionListener,
 
 	public void valueChanged(ListSelectionEvent e) {
 		if (ok && e.getValueIsAdjusting() == false) {
+			int selRow = list.getSelectedIndex();
+			Object selObj = (selRow >= 0 && selRow < rows.size()) ? rows.get(selRow) : null;
+			if (selObj instanceof ExtraLeagueRow) {
+				ExtraLeagueRow el = (ExtraLeagueRow) selObj;
+				groupLabel.setText(el.league.name + " (Extra League)");
+				extraPan.showLeague(el.project, el.league);
+				showCard("extra");
+				return;
+			}
+			if (selObj instanceof ExtraTeamRow) {
+				ExtraTeamRow et = (ExtraTeamRow) selObj;
+				groupLabel.setText(et.league.name + " (Extra League)");
+				extraPan.showTeam(et.project, et.league, et.teamId, et.extTeam);
+				showCard("extra");
+				return;
+			}
 			int i = selectedTeam();
 			updateInfo();
 			LeagueGroups.Group grp = groupAt(list.getSelectedIndex());
