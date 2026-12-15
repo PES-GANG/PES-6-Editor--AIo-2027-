@@ -139,8 +139,10 @@ public final class PesLab6Project {
 			this.id = id;
 			this.name = name;
 			if (rec != null && rec.length == PLAYER_STORE_RECORD_SIZE) {
+				// Records are kept exactly as given: imported players carry the face/hair layout that matches their
+				// GDB texture (fserv now serves it through the virtual id). Only editor-made dummies are neutralised
+				// (see buildDummyPlayerRecord).
 				System.arraycopy(rec, 0, this.record, 0, PLAYER_STORE_RECORD_SIZE);
-				normalizeFaceData(this.record);
 			}
 		}
 
@@ -1454,6 +1456,7 @@ public final class PesLab6Project {
 		} else {
 			rec[50] = (byte) 0x0C; // CF/FW
 		}
+		normalizeFaceData(rec);
 		return rec;
 	}
 
