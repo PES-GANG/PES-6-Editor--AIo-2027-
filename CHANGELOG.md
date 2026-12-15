@@ -2,6 +2,9 @@
 
 Every new jar adds 0.0.1 to the version (e.g. 0.0.1, 0.0.2, 0.0.3 ...).
 
+## 0.0.68 AIo (2026-12-15)
+- **Fixed appearance of created players (`PesLab6Project.normalizeFaceData`)**: PESLab6's editor also forces skin colour 0, hair model 108, hair colour 7 and socks 1 in the record of every created player (class `FixedCreatedPlayerAppearanceSupport`). 0.0.67 only did the "neutral composed face" part. Both rules together are now applied to created players on import and on project load (checked against PESLab6's classes on 3000 random records, both orders). The `fserv` log of a match shows that created players (ids 5000+) never go through `fserv`, so their GDB faces are not used by the game; the record bits decide how the head is drawn.
+
 ## 0.0.67 AIo (2026-12-15)
 - **Created players get PESLab6's "neutral composed face" (`PesLab6Project.normalizeFaceData`)**: PESLab6's own editor rewrites the face-composition bits (record bytes 84..123, masked) of every created player. Our imports copied the 124-byte record of the other patch untouched, so the GDB face and hair were applied on top of a different head layout: stretched face, hair showing teeth and eyes. The same masked rewrite (checked against PESLab6's class on 2000 random records) is now applied to every created player when it is imported and when a project is loaded, so existing players are fixed on the next **Save & Publish**. Importing the same team over a native team always worked because that path does not go through PESLab6's player store.
 - HD face / hair limit for created players back to 1024 px (0.0.66 used 512 and lost quality for nothing).

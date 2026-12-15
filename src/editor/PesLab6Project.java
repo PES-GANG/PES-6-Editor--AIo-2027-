@@ -677,7 +677,11 @@ public final class PesLab6Project {
 		if (rec == null || rec.length < 84 + NEUTRAL_FACE.length) {
 			return false;
 		}
-		boolean changed = false;
+		// PESLab6 "fixed created player appearance": skin colour 0, hair model 108, hair colour 7, socks 1
+		boolean changed = setBits16(rec, 88, 6, 3, 0);
+		changed |= setBits16(rec, 92, 0, 2047, 108);
+		changed |= setBits16(rec, 94, 0, 63, 7);
+		changed |= setBits16(rec, 100, 3, 3, 1);
 		for (int i = 0; i < NEUTRAL_FACE.length; i++) {
 			int cur = rec[84 + i] & 0xFF;
 			int m = NEUTRAL_FACE_MASK[i] & 0xFF;
@@ -688,6 +692,17 @@ public final class PesLab6Project {
 			}
 		}
 		return changed;
+	}
+
+	private static boolean setBits16(byte[] b, int off, int shift, int mask, int value) {
+		int cur = (b[off] & 0xFF) | ((b[off + 1] & 0xFF) << 8);
+		int nv = (cur & ~(mask << shift)) | ((value & mask) << shift);
+		if (nv == cur) {
+			return false;
+		}
+		b[off] = (byte) nv;
+		b[off + 1] = (byte) (nv >> 8);
+		return true;
 	}
 
 	/** GDB of the active patch, used to export/import the kits of external teams (may be null). */
