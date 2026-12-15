@@ -2,6 +2,9 @@
 
 Every new jar adds 0.0.1 to the version (e.g. 0.0.1, 0.0.2, 0.0.3 ...).
 
+## 0.0.77 AIo (2026-12-15)
+- **Imported players keep their own face/hair layout**: with 0.0.70/0.0.74 `fserv` finally serves the real GDB faces of created players, but 0.0.67/0.0.68 still overwrote the face-composition bits of every created player with PESLab6's neutral head (and fixed hair model 108 / colour 7 / skin 0). The real texture was then painted on a head of another shape (eyes and mouth displaced, hair band on the forehead). Records are now stored exactly as imported; only dummy players made in the editor (no GDB face) get the neutral head. **Players imported before 0.0.77 are already neutralised: import the pack/team again.**
+
 ## 0.0.76 AIo (2026-12-15)
 - **"Play with new exe" from the editor now works when an old loader is still running**: the 0.0.75 console log showed `IOException ... PesLab6_RuntimeLoader_NATIONAL_PAGER_2X20_V5.log ... being used by another process`: a loader left over from an earlier launch (for instance one started by hand from `newPES6.exe`) kept its log open and the new loader died instantly. The editor now stops stale `PesLab6_RuntimeLoader_v0_52a.exe` processes first, and asks to close the game if PES6 itself is still running.
 
