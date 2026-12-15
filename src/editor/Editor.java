@@ -232,6 +232,16 @@ public class Editor extends JFrame {
 		callPan = new CallnamesPanel(of);
 		tabbedPane.addTab("Callnames", null, callPan, null);
 		pesLab6Pan = new PesLab6Panel(of);
+		leaguePan.extraLeaguesPan.onProjectSaved = new Runnable() {
+			public void run() {
+				pesLab6Pan.refresh();
+			}
+		};
+		pesLab6Pan.onProjectSaved = new Runnable() {
+			public void run() {
+				leaguePan.extraLeaguesPan.refresh();
+			}
+		};
 		tabbedPane.addTab("PESLab6", null, pesLab6Pan, null);
 		tabbedPane.addTab("PES / Shop", null, wenShop, null);
 		// Stat Adjust and OF2 Import tabs removed (0.0.9); the panels are still

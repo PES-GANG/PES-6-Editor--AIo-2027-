@@ -1,5 +1,6 @@
 package editor;
 
+import java.awt.image.BufferedImage;
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.File;
@@ -8,31 +9,44 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import javax.imageio.ImageIO;
 
 /**
- * Clean-room Java 8 I/O layer for PESLab6 project files (.peslab6/PESLab6_Data/).
- * Follows the format specification and safety rules in Conocimiento-PES6 doc 16:
+ * Clean-room Java 8 I/O & runtime publishing layer for PESLab6 project files
+ * (.peslab6/PESLab6_Data/ and .peslab6/PESLab6_Data/runtime/).
+ *
+ * Follows the format specifications verified against PESLab6 BETA FIX 1.1:
  * - Validates format= headers strictly (refuses to overwrite unknown format versions).
  * - Enforces limits: league name <= 31 UTF-8 bytes, 8..64 leagues, <= 40 teams/league,
  *   unique external team IDs in 296..3193.
- * - Creates .bak-<stamp> backups before writing any file.
- * - Never writes directly into runtime/ (PESLab6 regenerates runtime/ on Save/Play).
+ * - Creates .bak-<stamp> backups before overwriting project INI files.
+ * - Publishes complete runtime/ snapshots (leagues.ini, countries.ini, registry.ini,
+ *   team_league_registry.ini, PESLab6_TeamAssignments.txt, PESLab6_PlayerStore.bin,
+ *   and league/country logo PNGs) compatible with PesLab6_RuntimeLoader + PesLab6.dll.
  */
 public final class PesLab6Project {
 
 	public static final String FORMAT_EDITOR_PROJECT = "PESLab6.EditorProject.v3";
 	public static final String FORMAT_EXTERNAL_TEAMS = "PESLab6.ExternalTeams.v3";
 	public static final String FORMAT_CUPS = "PESLab6.Cups.v1";
+	public static final String FORMAT_RUNTIME_LEAGUES = "PESLab6.RuntimeLeagues.v3";
+	public static final String FORMAT_RUNTIME_COUNTRIES = "PESLab6.Countries.v1";
+	public static final String FORMAT_TEAM_LEAGUE_REGISTRY = "PESLab6.TeamLeagueRegistry.v1";
 
+	public static final int MIN_NATIVE_CLUB_ID = 64;
+	public static final int MAX_NATIVE_CLUB_ID = 203;
 	public static final int MIN_EXTERNAL_ID = 296;
 	public static final int MAX_EXTERNAL_ID = 3193;
 	public static final int MAX_LEAGUES = 64;
@@ -40,13 +54,23 @@ public final class PesLab6Project {
 	public static final int MAX_OWN_CUPS = 64;
 	public static final int MAX_LEAGUE_NAME_BYTES = 31;
 
+	private static final String PLAYER_STORE_MAGIC = "PL6PST60";
+	private static final int PLAYER_STORE_VERSION = 1;
+	private static final int PLAYER_STORE_RECORD_SIZE = 124;
+	private static final int PLAYER_STORE_CAPACITY = 31937;
+
 	public static final class Country {
 		public int uid;
 		public String name;
+		public String logoRelative = "";
 
 		public Country(int uid, String name) {
 			this.uid = uid;
 			this.name = name;
+		}
+
+		public String toString() {
+			return name;
 		}
 	}
 
@@ -64,6 +88,10 @@ public final class PesLab6Project {
 			this.countryUid = countryUid;
 			this.name = name;
 			this.original = original;
+		}
+
+		public String toString() {
+			return name;
 		}
 	}
 
@@ -151,6 +179,18 @@ public final class PesLab6Project {
 		return new File(new File(gameDir, ".peslab6"), "PESLab6_Data");
 	}
 
+	/** Derive the PES 6 game folder from .peslab6/PESLab6_Data, or null if unrelated. */
+	public File gameDir() {
+		if (dataDir == null) {
+			return null;
+		}
+		File p1 = dataDir.getParentFile();
+		if (p1 != null && ".peslab6".equalsIgnoreCase(p1.getName())) {
+			return p1.getParentFile();
+		}
+		return null;
+	}
+
 	/** FNV-1a 32-bit hash used by PESLab6_PlayerStore.bin over 124-byte player records. */
 	public static int fnv1a32(byte[] data) {
 		int h = 0x811C9DC5;
@@ -161,31 +201,29 @@ public final class PesLab6Project {
 		return h;
 	}
 
-	/** Launch PESLab6 Play.exe next to PES6.exe if present. */
+	/** Launch PESLab6 Play.exe next to PES6.exe or inside .peslab6/runtime_loader/. */
 	public static boolean launchPlayExe(File gameDir) throws IOException {
-		if (gameDir == null) {
-			return false;
-		}
-		File exe = new File(gameDir, "PESLab6 Play.exe");
-		if (!exe.isFile()) {
-			exe = new File(gameDir, "PESLab6_Play.exe");
-		}
-		if (!exe.isFile()) {
+		File exe = PesLab6RuntimeInstaller.findPlayExe(gameDir);
+		if (exe == null || !exe.isFile()) {
 			return false;
 		}
 		ProcessBuilder pb = new ProcessBuilder(exe.getAbsolutePath());
-		pb.directory(gameDir);
+		pb.directory(exe.getParentFile());
 		pb.start();
 		return true;
 	}
 
 	public static PesLab6Project load(File dataDir) throws IOException {
+		return load(dataDir, null);
+	}
+
+	public static PesLab6Project load(File dataDir, OptionFile of) throws IOException {
 		PesLab6Project proj = new PesLab6Project(dataDir);
 		File ep = new File(dataDir, "editor_project.ini");
 		if (ep.isFile()) {
 			proj.loadEditorProject(ep);
 		} else {
-			proj.initDefaultNativeLeagues();
+			proj.seedFromOptionFile(of);
 		}
 		File et = new File(dataDir, "external_teams.ini");
 		if (et.isFile()) {
@@ -196,6 +234,52 @@ public final class PesLab6Project {
 			proj.loadCups(cp);
 		}
 		return proj;
+	}
+
+	/**
+	 * Initializes the 8 native club leagues (uid 0..7) from the currently open
+	 * Option File and PES6.exe club groups so the user starts with their patch's
+	 * real leagues and teams instead of empty placeholders.
+	 */
+	public void seedFromOptionFile(OptionFile of) {
+		leagues.clear();
+		String[] fallbackNames = { "Premier League", "Ligue 1", "Serie A", "Eredivisie",
+				"Primera Division", "League A", "League B", "League C" };
+		for (int i = 0; i < 8; i++) {
+			leagues.add(new League(i, 0, fallbackNames[i], true));
+		}
+		if (of == null || of.data == null) {
+			return;
+		}
+		try {
+			LeagueGroups.Group[] groups = LeagueGroups.all(of);
+			for (int i = 0; i < groups.length; i++) {
+				LeagueGroups.Group g = groups[i];
+				if (g.national) {
+					continue;
+				}
+				int pair = g.exePair();
+				if (pair < 0 || pair >= 8) {
+					continue;
+				}
+				League lg = leagues.get(pair);
+				String gName = LeagueGroups.name(of, g);
+				if (gName != null && gName.trim().length() > 0) {
+					lg.name = truncateUtf8(gName.trim(), MAX_LEAGUE_NAME_BYTES);
+				}
+				lg.teamIds.clear();
+				if (!g.empty()) {
+					for (int clubIdx = g.from; clubIdx <= g.to && lg.teamIds.size() < MAX_TEAMS_PER_LEAGUE; clubIdx++) {
+						int teamId = clubIdx + MIN_NATIVE_CLUB_ID;
+						if (teamId >= MIN_NATIVE_CLUB_ID && teamId <= MAX_NATIVE_CLUB_ID) {
+							lg.teamIds.add(Integer.valueOf(teamId));
+						}
+					}
+				}
+			}
+		} catch (RuntimeException ignored) {
+			// Fallback to default 8 native leagues if OF/EXE cannot be inspected
+		}
 	}
 
 	private void initDefaultNativeLeagues() {
@@ -215,9 +299,11 @@ public final class PesLab6Project {
 		countries.clear();
 		int cCount = parseInt(kv.get("country.count"), 0);
 		for (int i = 0; i < cCount; i++) {
-			int uid = parseInt(kv.get("country." + i + ".uid"), i);
+			int uid = parseInt(kv.get("country." + i + ".uid"), i + 1);
 			String name = nonNull(kv.get("country." + i + ".name"), "Country " + uid);
-			countries.add(new Country(uid, name));
+			Country c = new Country(uid, name);
+			c.logoRelative = nonNull(kv.get("country." + i + ".logo"), "");
+			countries.add(c);
 		}
 		leagues.clear();
 		int lCount = parseInt(kv.get("league.count"), 0);
@@ -235,7 +321,10 @@ public final class PesLab6Project {
 				for (int k = 0; k < parts.length; k++) {
 					String s = parts[k].trim();
 					if (s.length() > 0) {
-						lg.teamIds.add(Integer.valueOf(Integer.parseInt(s)));
+						try {
+							lg.teamIds.add(Integer.valueOf(Integer.parseInt(s)));
+						} catch (NumberFormatException ignored) {
+						}
 					}
 				}
 			}
@@ -266,6 +355,13 @@ public final class PesLab6Project {
 				String[] parts = rstr.split(",");
 				for (int s = 0; s < Math.min(32, parts.length); s++) {
 					t.roster[s] = parseInt(parts[s].trim(), -1);
+				}
+			}
+			String sstr = kv.get("team." + i + ".shirts");
+			if (sstr != null && sstr.trim().length() > 0) {
+				String[] parts = sstr.split(",");
+				for (int s = 0; s < Math.min(32, parts.length); s++) {
+					t.shirtNumber[s] = parseInt(parts[s].trim(), s + 1);
 				}
 			}
 			externalTeams.add(t);
@@ -318,8 +414,12 @@ public final class PesLab6Project {
 		if (leagues.size() < 8 || leagues.size() > MAX_LEAGUES) {
 			throw new IOException("League count must be between 8 and " + MAX_LEAGUES + " (got " + leagues.size() + ").");
 		}
+		Set<Integer> seenLeagueUids = new HashSet<Integer>();
 		for (int i = 0; i < leagues.size(); i++) {
 			League lg = leagues.get(i);
+			if (!seenLeagueUids.add(Integer.valueOf(lg.uid))) {
+				throw new IOException("Duplicate league UID: " + lg.uid);
+			}
 			if (lg.name == null || lg.name.trim().isEmpty()) {
 				throw new IOException("League #" + lg.uid + " has an empty name.");
 			}
@@ -357,6 +457,412 @@ public final class PesLab6Project {
 		writeCups(new File(dataDir, "PESLab6_Cups_v1.ini"), stamp);
 	}
 
+	/** Saves project INI files AND publishes the complete runtime/ snapshot for PesLab6_RuntimeLoader. */
+	public File saveAndPublish(OptionFile of) throws IOException {
+		save();
+		return publishRuntime(of);
+	}
+
+	/**
+	 * Generates .peslab6/PESLab6_Data/runtime/ with leagues.ini, countries.ini,
+	 * registry.ini, team_league_registry.ini, PESLab6_TeamAssignments.txt,
+	 * PESLab6_PlayerStore.bin (preserving existing store if valid), and league/country logos.
+	 */
+	public File publishRuntime(OptionFile of) throws IOException {
+		validate();
+		File runtimeDir = new File(dataDir, "runtime");
+		File leagueAssetsDir = new File(runtimeDir, "assets" + File.separator + "leagues");
+		File countryAssetsDir = new File(runtimeDir, "assets" + File.separator + "countries");
+		File teamAssetsDir = new File(runtimeDir, "assets" + File.separator + "teams");
+		File[] dirs = { runtimeDir, leagueAssetsDir, countryAssetsDir, teamAssetsDir };
+		for (int i = 0; i < dirs.length; i++) {
+			if (!dirs[i].exists() && !dirs[i].mkdirs()) {
+				throw new IOException("Could not create runtime directory: " + dirs[i].getAbsolutePath());
+			}
+		}
+
+		// Publish league & country logo PNGs into runtime/assets/...
+		Map<Integer, String> publishedLeagueLogos = new HashMap<Integer, String>();
+		for (int i = 0; i < leagues.size(); i++) {
+			League lg = leagues.get(i);
+			File src = resolveAssetFile(lg.logoRelative);
+			if (src != null && src.isFile()) {
+				String rel = "assets/leagues/league_" + lg.uid + ".png";
+				File dst = new File(runtimeDir, rel.replace('/', File.separatorChar));
+				Files.copy(src.toPath(), dst.toPath(), StandardCopyOption.REPLACE_EXISTING);
+				publishedLeagueLogos.put(Integer.valueOf(lg.uid), rel);
+			}
+		}
+		Map<Integer, String> publishedCountryLogos = new HashMap<Integer, String>();
+		for (int i = 0; i < countries.size(); i++) {
+			Country c = countries.get(i);
+			File src = resolveAssetFile(c.logoRelative);
+			if (src != null && src.isFile()) {
+				String rel = "assets/countries/country_" + c.uid + ".png";
+				File dst = new File(runtimeDir, rel.replace('/', File.separatorChar));
+				Files.copy(src.toPath(), dst.toPath(), StandardCopyOption.REPLACE_EXISTING);
+				publishedCountryLogos.put(Integer.valueOf(c.uid), rel);
+			}
+		}
+
+		int extPlayerCount = ensurePlayerStore(new File(runtimeDir, "PESLab6_PlayerStore.bin"));
+		writeRuntimeLeagues(new File(runtimeDir, "leagues.ini"), publishedLeagueLogos);
+		writeRuntimeCountries(new File(runtimeDir, "countries.ini"), publishedCountryLogos);
+		writeRuntimeRegistry(new File(runtimeDir, "registry.ini"), extPlayerCount);
+		writeRuntimeTeamLeagueRegistry(new File(runtimeDir, "team_league_registry.ini"), of);
+		writeRuntimeTeamAssignments(new File(runtimeDir, "PESLab6_TeamAssignments.txt"));
+
+		File gd = gameDir();
+		if (gd != null) {
+			PesLab6RuntimeInstaller.writeRuntimePathLink(gd, runtimeDir);
+		}
+		return runtimeDir;
+	}
+
+	private void writeRuntimeLeagues(File f, Map<Integer, String> logos) throws IOException {
+		int count = leagues.size();
+		int pages = (count + 7) / 8;
+		BufferedWriter w = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(f), StandardCharsets.UTF_8));
+		try {
+			w.write("; PESLab6 logical league database generated by PES 6 Editor AIo\r\n");
+			w.write("[meta]\r\n");
+			w.write("format=" + FORMAT_RUNTIME_LEAGUES + "\r\n");
+			w.write("league_count=" + count + "\r\n");
+			w.write("league_page_count=" + pages + "\r\n");
+			w.write("physical_slots=8\r\n");
+			w.write("max_logical_leagues=" + MAX_LEAGUES + "\r\n");
+			w.write("max_teams_per_league=" + MAX_TEAMS_PER_LEAGUE + "\r\n");
+			w.write("\r\n");
+
+			for (int i = 0; i < count; i++) {
+				League lg = leagues.get(i);
+				int pos = i + 1;
+				int page = (i / 8) + 1;
+				int slot = (i % 8) + 1;
+				int physUid = i % 8;
+
+				List<Integer> origIds = new ArrayList<Integer>();
+				List<Integer> extIds = new ArrayList<Integer>();
+				List<Integer> page1 = new ArrayList<Integer>();
+				List<Integer> page2 = new ArrayList<Integer>();
+				for (int k = 0; k < lg.teamIds.size(); k++) {
+					int tid = lg.teamIds.get(k).intValue();
+					if (tid >= MIN_EXTERNAL_ID && tid <= MAX_EXTERNAL_ID) {
+						extIds.add(Integer.valueOf(tid));
+					} else {
+						origIds.add(Integer.valueOf(tid));
+					}
+					if (k < 20) {
+						page1.add(Integer.valueOf(tid));
+					} else if (k < MAX_TEAMS_PER_LEAGUE) {
+						page2.add(Integer.valueOf(tid));
+					}
+				}
+
+				w.write("[league." + i + "]\r\n");
+				w.write("uid=" + lg.uid + "\r\n");
+				w.write("index=" + i + "\r\n");
+				w.write("logical_index=" + i + "\r\n");
+				w.write("league_index=" + i + "\r\n");
+				w.write("logical_league_index=" + i + "\r\n");
+				w.write("position=" + pos + "\r\n");
+				w.write("league_position=" + pos + "\r\n");
+				w.write("page=" + page + "\r\n");
+				w.write("logical_page=" + page + "\r\n");
+				w.write("league_page=" + page + "\r\n");
+				w.write("slot=" + slot + "\r\n");
+				w.write("physical_uid=" + physUid + "\r\n");
+				w.write("name=" + lg.name + "\r\n");
+				w.write("original=" + (lg.original ? "1" : "0") + "\r\n");
+				w.write("country_uid=" + lg.countryUid + "\r\n");
+				w.write("show_in_league_mode=" + (lg.showInLeagueMode ? "1" : "0") + "\r\n");
+				String logoRel = logos.get(Integer.valueOf(lg.uid));
+				w.write("logo=" + (logoRel != null ? logoRel : "") + "\r\n");
+				w.write("team_count=" + lg.teamIds.size() + "\r\n");
+				w.write("original_count=" + origIds.size() + "\r\n");
+				w.write("external_count=" + extIds.size() + "\r\n");
+				w.write("all_ids=" + joinInts(lg.teamIds) + "\r\n");
+				w.write("original_ids=" + joinInts(origIds) + "\r\n");
+				w.write("external_ids=" + joinInts(extIds) + "\r\n");
+				w.write("team_page_1=" + joinInts(page1) + "\r\n");
+				w.write("team_page_2=" + joinInts(page2) + "\r\n");
+				w.write("\r\n");
+			}
+		} finally {
+			w.close();
+		}
+	}
+
+	private void writeRuntimeCountries(File f, Map<Integer, String> logos) throws IOException {
+		BufferedWriter w = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(f), StandardCharsets.UTF_8));
+		try {
+			w.write("; PESLab6 countries hierarchy generated by PES 6 Editor AIo\r\n");
+			w.write("[meta]\r\n");
+			w.write("format=" + FORMAT_RUNTIME_COUNTRIES + "\r\n");
+			int written = 0;
+			for (int i = 0; i < countries.size(); i++) {
+				Country c = countries.get(i);
+				List<Integer> uids = new ArrayList<Integer>();
+				for (int j = 0; j < leagues.size(); j++) {
+					League lg = leagues.get(j);
+					if (lg.countryUid == c.uid) {
+						uids.add(Integer.valueOf(lg.uid));
+					}
+				}
+				if (uids.isEmpty()) {
+					continue;
+				}
+				w.write("\r\n[country." + written + "]\r\n");
+				w.write("uid=" + c.uid + "\r\n");
+				w.write("name=" + c.name + "\r\n");
+				String logoRel = logos.get(Integer.valueOf(c.uid));
+				w.write("logo=" + (logoRel != null ? logoRel : "") + "\r\n");
+				w.write("league_uids=" + joinInts(uids) + "\r\n");
+				written++;
+			}
+		} finally {
+			w.close();
+		}
+	}
+
+	private void writeRuntimeRegistry(File f, int extPlayerCount) throws IOException {
+		Map<Integer, Integer> leagueIdxByUid = new HashMap<Integer, Integer>();
+		for (int i = 0; i < leagues.size(); i++) {
+			leagueIdxByUid.put(Integer.valueOf(leagues.get(i).uid), Integer.valueOf(i));
+		}
+		BufferedWriter w = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(f), StandardCharsets.UTF_8));
+		try {
+			w.write("; PESLab6 Dynamic Team Registry v4\r\n");
+			w.write("[registry]\r\n");
+			w.write("first_external_id=" + MIN_EXTERNAL_ID + "\r\n");
+			w.write("external_team_count=" + externalTeams.size() + "\r\n");
+			w.write("external_player_count=" + extPlayerCount + "\r\n");
+			w.write("player_store=PESLab6_PlayerStore.bin\r\n");
+			w.write("team_assignment_store=PESLab6_TeamAssignments.txt\r\n");
+			w.write("team_league_registry=team_league_registry.ini\r\n");
+			w.write("team_league_registry_format=" + FORMAT_TEAM_LEAGUE_REGISTRY + "\r\n");
+			w.write("player_store_capacity=" + PLAYER_STORE_CAPACITY + "\r\n");
+			w.write("player_store_record_size=" + PLAYER_STORE_RECORD_SIZE + "\r\n");
+			w.write("\r\n");
+
+			for (int i = 0; i < externalTeams.size(); i++) {
+				ExternalTeam t = externalTeams.get(i);
+				Integer lIdx = leagueIdxByUid.get(Integer.valueOf(t.leagueUid));
+				w.write("[team." + t.id + "]\r\n");
+				w.write("id=" + t.id + "\r\n");
+				w.write("name=" + t.name + "\r\n");
+				w.write("short_name=" + nonNull(t.shortName, "") + "\r\n");
+				w.write("league_uid=" + t.leagueUid + "\r\n");
+				w.write("league_index=" + (lIdx != null ? lIdx.intValue() : 0) + "\r\n");
+				w.write("order=" + t.order + "\r\n");
+				for (int s = 0; s < 32; s++) {
+					if (t.shirtNumber[s] >= 1 && t.shirtNumber[s] <= 99) {
+						w.write("shirt_" + s + "=" + t.shirtNumber[s] + "\r\n");
+					}
+				}
+				w.write("\r\n");
+			}
+		} finally {
+			w.close();
+		}
+	}
+
+	private void writeRuntimeTeamLeagueRegistry(File f, OptionFile of) throws IOException {
+		int count = leagues.size();
+		int pages = (count + 7) / 8;
+		Map<Integer, ExternalTeam> extById = new HashMap<Integer, ExternalTeam>();
+		for (int i = 0; i < externalTeams.size(); i++) {
+			ExternalTeam t = externalTeams.get(i);
+			extById.put(Integer.valueOf(t.id), t);
+		}
+		BufferedWriter w = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(f), StandardCharsets.UTF_8));
+		try {
+			w.write("; PESLab6 Universal Team/League Registry v1\r\n");
+			w.write("[meta]\r\n");
+			w.write("format=" + FORMAT_TEAM_LEAGUE_REGISTRY + "\r\n");
+			w.write("league_count=" + count + "\r\n");
+			w.write("league_page_count=" + pages + "\r\n");
+			w.write("current_stable_runtime=PESLAB6_EXTERNAL_TEAMS_1140_V1\r\n");
+			w.write("core_mode=UNIVERSAL_COPYLEAGUE_EXTERNAL_296_375\r\n");
+			w.write("core_contract=PESLab6.UniversalCopyLeague.v1\r\n");
+			w.write("current_runtime_external_scope=" + MIN_EXTERNAL_ID + "-" + MAX_EXTERNAL_ID + "\r\n");
+			w.write("current_runtime_external_league_limit_uid=7\r\n");
+			w.write("current_runtime_cross_league_external_ids=" + MIN_EXTERNAL_ID + "-" + MAX_EXTERNAL_ID + "\r\n");
+			w.write("current_runtime_external_supported_league_uids=0,1,2,3,4,5,6,7\r\n");
+			w.write("future_core_policy=ANY_TEAM_ID_ANY_LEAGUE\r\n");
+			w.write("\r\n");
+
+			for (int i = 0; i < count; i++) {
+				League lg = leagues.get(i);
+				w.write("[league." + lg.uid + "]\r\n");
+				w.write("uid=" + lg.uid + "\r\n");
+				w.write("index=" + i + "\r\n");
+				w.write("position=" + (i + 1) + "\r\n");
+				w.write("page=" + ((i / 8) + 1) + "\r\n");
+				w.write("slot=" + ((i % 8) + 1) + "\r\n");
+				w.write("name=" + lg.name + "\r\n");
+				w.write("team_count=" + lg.teamIds.size() + "\r\n");
+				w.write("team_ids=" + joinInts(lg.teamIds) + "\r\n");
+				w.write("\r\n");
+			}
+
+			Set<Integer> emittedTeams = new HashSet<Integer>();
+			for (int i = 0; i < count; i++) {
+				League lg = leagues.get(i);
+				for (int k = 0; k < lg.teamIds.size(); k++) {
+					int tid = lg.teamIds.get(k).intValue();
+					if (!emittedTeams.add(Integer.valueOf(tid))) {
+						continue;
+					}
+					boolean isExt = tid >= MIN_EXTERNAL_ID && tid <= MAX_EXTERNAL_ID;
+					String tName = resolveTeamName(of, tid, extById.get(Integer.valueOf(tid)));
+					w.write("[team." + tid + "]\r\n");
+					w.write("id=" + tid + "\r\n");
+					w.write("kind=" + (isExt ? "external" : "native") + "\r\n");
+					w.write("name=" + tName + "\r\n");
+					w.write("league_uid=" + lg.uid + "\r\n");
+					w.write("league_index=" + i + "\r\n");
+					w.write("\r\n");
+				}
+			}
+		} finally {
+			w.close();
+		}
+	}
+
+	private void writeRuntimeTeamAssignments(File f) throws IOException {
+		BufferedWriter w = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(f), StandardCharsets.UTF_8));
+		try {
+			w.write("# PESLab6 effective roster assignments and explicit overrides\n");
+			w.write("# team_id,slot,player_id\n");
+			for (int i = 0; i < externalTeams.size(); i++) {
+				ExternalTeam t = externalTeams.get(i);
+				for (int s = 0; s < 32; s++) {
+					if (t.roster[s] >= 0) {
+						w.write(t.id + "," + s + "," + t.roster[s] + "\n");
+					}
+				}
+			}
+		} finally {
+			w.close();
+		}
+	}
+
+	/**
+	 * Preserves an existing valid PESLab6_PlayerStore.bin (so external players created in
+	 * PESLab6 are never lost) and returns its entry count; otherwise writes a valid empty store.
+	 */
+	private int ensurePlayerStore(File f) throws IOException {
+		if (f.isFile() && f.length() >= 24) {
+			byte[] hdr = new byte[24];
+			FileInputStream in = new FileInputStream(f);
+			try {
+				if (in.read(hdr) == 24) {
+					String magic = new String(hdr, 0, 8, StandardCharsets.US_ASCII);
+					ByteBuffer bb = ByteBuffer.wrap(hdr, 8, 16).order(ByteOrder.LITTLE_ENDIAN);
+					int ver = bb.getInt();
+					int recSize = bb.getInt();
+					int cap = bb.getInt();
+					int entries = bb.getInt();
+					if (PLAYER_STORE_MAGIC.equals(magic) && ver == PLAYER_STORE_VERSION
+							&& recSize == PLAYER_STORE_RECORD_SIZE && entries >= 0
+							&& (cap == PLAYER_STORE_CAPACITY || cap == 23281)) {
+						return entries;
+					}
+				}
+			} finally {
+				in.close();
+			}
+		}
+		ByteBuffer bb = ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN);
+		bb.put(PLAYER_STORE_MAGIC.getBytes(StandardCharsets.US_ASCII));
+		bb.putInt(PLAYER_STORE_VERSION);
+		bb.putInt(PLAYER_STORE_RECORD_SIZE);
+		bb.putInt(PLAYER_STORE_CAPACITY);
+		bb.putInt(0);
+		FileOutputStream out = new FileOutputStream(f);
+		try {
+			out.write(bb.array());
+		} finally {
+			out.close();
+		}
+		return 0;
+	}
+
+	/** Copies and saves a PNG logo for a league into dataDir/assets/leagues/league_<uid>.png. */
+	public void assignLeagueLogo(League lg, File sourceImage) throws IOException {
+		if (lg == null || sourceImage == null || !sourceImage.isFile()) {
+			throw new IOException("Invalid image file.");
+		}
+		BufferedImage img = ImageIO.read(sourceImage);
+		if (img == null) {
+			throw new IOException("Selected file is not a valid image.");
+		}
+		File dir = new File(dataDir, "assets" + File.separator + "leagues");
+		if (!dir.exists() && !dir.mkdirs()) {
+			throw new IOException("Could not create directory: " + dir.getAbsolutePath());
+		}
+		String rel = "assets/leagues/league_" + lg.uid + ".png";
+		File dst = new File(dataDir, rel.replace('/', File.separatorChar));
+		ImageIO.write(img, "png", dst);
+		lg.logoRelative = rel;
+	}
+
+	/** Copies and saves a PNG logo for a country into dataDir/assets/countries/country_<uid>.png. */
+	public void assignCountryLogo(Country c, File sourceImage) throws IOException {
+		if (c == null || sourceImage == null || !sourceImage.isFile()) {
+			throw new IOException("Invalid image file.");
+		}
+		BufferedImage img = ImageIO.read(sourceImage);
+		if (img == null) {
+			throw new IOException("Selected file is not a valid image.");
+		}
+		File dir = new File(dataDir, "assets" + File.separator + "countries");
+		if (!dir.exists() && !dir.mkdirs()) {
+			throw new IOException("Could not create directory: " + dir.getAbsolutePath());
+		}
+		String rel = "assets/countries/country_" + c.uid + ".png";
+		File dst = new File(dataDir, rel.replace('/', File.separatorChar));
+		ImageIO.write(img, "png", dst);
+		c.logoRelative = rel;
+	}
+
+	public File resolveAssetFile(String relativePath) {
+		if (relativePath == null || relativePath.trim().isEmpty()) {
+			return null;
+		}
+		String clean = relativePath.trim().replace('/', File.separatorChar).replace('\\', File.separatorChar);
+		File f = new File(clean);
+		if (f.isAbsolute()) {
+			return f;
+		}
+		File inData = new File(dataDir, clean);
+		if (inData.isFile()) {
+			return inData;
+		}
+		File inRuntime = new File(new File(dataDir, "runtime"), clean);
+		if (inRuntime.isFile()) {
+			return inRuntime;
+		}
+		return inData;
+	}
+
+	public String resolveTeamName(OptionFile of, int teamId, ExternalTeam ext) {
+		if (ext != null && ext.name != null && !ext.name.trim().isEmpty()) {
+			return ext.name;
+		}
+		if (teamId >= MIN_NATIVE_CLUB_ID && teamId <= MAX_NATIVE_CLUB_ID && of != null && of.data != null) {
+			try {
+				String n = Clubs.getName(of, teamId - MIN_NATIVE_CLUB_ID);
+				if (n != null && !n.trim().isEmpty()) {
+					return n.trim();
+				}
+			} catch (RuntimeException ignored) {
+			}
+		}
+		return "Team " + teamId;
+	}
+
 	private void backupIfExists(File f, String stamp) throws IOException {
 		if (f.isFile()) {
 			File bak = new File(f.getParentFile(), f.getName() + ".bak-" + stamp);
@@ -374,6 +880,9 @@ public final class PesLab6Project {
 				Country c = countries.get(i);
 				w.write("country." + i + ".uid=" + c.uid + "\r\n");
 				w.write("country." + i + ".name=" + c.name + "\r\n");
+				if (c.logoRelative != null && !c.logoRelative.isEmpty()) {
+					w.write("country." + i + ".logo=" + c.logoRelative + "\r\n");
+				}
 			}
 			w.write("league.count=" + leagues.size() + "\r\n");
 			for (int i = 0; i < leagues.size(); i++) {
@@ -405,13 +914,17 @@ public final class PesLab6Project {
 				w.write("team." + i + ".leagueUid=" + t.leagueUid + "\r\n");
 				w.write("team." + i + ".order=" + t.order + "\r\n");
 				StringBuilder rb = new StringBuilder();
+				StringBuilder sb = new StringBuilder();
 				for (int s = 0; s < 32; s++) {
 					if (s > 0) {
 						rb.append(',');
+						sb.append(',');
 					}
 					rb.append(t.roster[s]);
+					sb.append(t.shirtNumber[s]);
 				}
 				w.write("team." + i + ".roster=" + rb.toString() + "\r\n");
+				w.write("team." + i + ".shirts=" + sb.toString() + "\r\n");
 			}
 		} finally {
 			w.close();
@@ -452,6 +965,73 @@ public final class PesLab6Project {
 		}
 	}
 
+	public int nextCountryUid() {
+		int max = 0;
+		for (int i = 0; i < countries.size(); i++) {
+			if (countries.get(i).uid > max) {
+				max = countries.get(i).uid;
+			}
+		}
+		return max + 1;
+	}
+
+	public Country addCountry(String name) {
+		Country c = new Country(nextCountryUid(), name.trim());
+		countries.add(c);
+		return c;
+	}
+
+	public void deleteCountry(int uid) {
+		for (int i = 0; i < countries.size(); i++) {
+			if (countries.get(i).uid == uid) {
+				countries.remove(i);
+				break;
+			}
+		}
+		for (int i = 0; i < leagues.size(); i++) {
+			if (leagues.get(i).countryUid == uid) {
+				leagues.get(i).countryUid = 0;
+			}
+		}
+	}
+
+	public boolean moveLeague(int index, int delta) {
+		int target = index + delta;
+		if (index < 0 || index >= leagues.size() || target < 0 || target >= leagues.size()) {
+			return false;
+		}
+		League lg = leagues.remove(index);
+		leagues.add(target, lg);
+		return true;
+	}
+
+	public Country findCountryByUid(int uid) {
+		for (int i = 0; i < countries.size(); i++) {
+			if (countries.get(i).uid == uid) {
+				return countries.get(i);
+			}
+		}
+		return null;
+	}
+
+	public League findLeagueByUid(int uid) {
+		for (int i = 0; i < leagues.size(); i++) {
+			if (leagues.get(i).uid == uid) {
+				return leagues.get(i);
+			}
+		}
+		return null;
+	}
+
+	public ExternalTeam findExternalTeamById(int id) {
+		for (int i = 0; i < externalTeams.size(); i++) {
+			if (externalTeams.get(i).id == id) {
+				return externalTeams.get(i);
+			}
+		}
+		return null;
+	}
+
 	public int nextLeagueUid() {
 		int max = 7;
 		for (int i = 0; i < leagues.size(); i++) {
@@ -483,6 +1063,27 @@ public final class PesLab6Project {
 			}
 		}
 		return max + 1;
+	}
+
+	public static String truncateUtf8(String s, int maxBytes) {
+		if (s == null) {
+			return "";
+		}
+		if (s.getBytes(StandardCharsets.UTF_8).length <= maxBytes) {
+			return s;
+		}
+		StringBuilder sb = new StringBuilder();
+		int used = 0;
+		for (int i = 0; i < s.length(); i++) {
+			String ch = s.substring(i, i + 1);
+			int len = ch.getBytes(StandardCharsets.UTF_8).length;
+			if (used + len > maxBytes) {
+				break;
+			}
+			sb.append(ch);
+			used += len;
+		}
+		return sb.toString();
 	}
 
 	private static Map<String, String> readKeyValues(File file) throws IOException {

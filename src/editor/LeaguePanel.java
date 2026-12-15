@@ -63,6 +63,7 @@ public class LeaguePanel extends JPanel {
 
 	private final OptionFile of;
 	TeamPanel teamPan;
+	final ExtraLeaguesPanel extraLeaguesPan;
 	private final JList leagues = new JList();
 	/** Cups of the leagues (#11-#17), played in League mode. */
 	private final JList leagueCups = new JList();
@@ -83,9 +84,12 @@ public class LeaguePanel extends JPanel {
 	private static File lastDir;
 
 	public LeaguePanel(OptionFile opf) {
-		super(new BorderLayout(8, 6));
+		super(new BorderLayout(0, 0));
 		of = opf;
-		setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
+		extraLeaguesPan = new ExtraLeaguesPanel(opf);
+
+		JPanel nativeTab = new JPanel(new BorderLayout(8, 6));
+		nativeTab.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
 
 		DefaultListCellRenderer r = new DefaultListCellRenderer() {
 			private static final long serialVersionUID = 1L;
@@ -135,8 +139,8 @@ public class LeaguePanel extends JPanel {
 		lower.add(cs, BorderLayout.CENTER);
 		left.add(ls, BorderLayout.NORTH);
 		left.add(lower, BorderLayout.CENTER);
-		left.setPreferredSize(new Dimension(290, 540));
-		add(left, BorderLayout.WEST);
+		left.setPreferredSize(new Dimension(290, 500));
+		nativeTab.add(left, BorderLayout.WEST);
 
 		JPanel right = new JPanel(new BorderLayout(4, 8));
 		JPanel head = new JPanel();
@@ -163,8 +167,13 @@ public class LeaguePanel extends JPanel {
 				+ "(File &gt; Save). Logos are changed in the game's text archive at once, with a .bak backup; close the "
 				+ "game first.</font></div></html>");
 		right.add(note, BorderLayout.SOUTH);
-		add(right, BorderLayout.CENTER);
-		add(status, BorderLayout.SOUTH);
+		nativeTab.add(right, BorderLayout.CENTER);
+		nativeTab.add(status, BorderLayout.SOUTH);
+
+		javax.swing.JTabbedPane tabs = new javax.swing.JTabbedPane();
+		tabs.addTab("Native Leagues & Cups (Option File)", nativeTab);
+		tabs.addTab("Add / Extra Leagues (PESLab6+)", extraLeaguesPan);
+		add(tabs, BorderLayout.CENTER);
 		setPreferredSize(new Dimension(780, 560));
 
 		ActionListener save = new ActionListener() {
@@ -202,6 +211,7 @@ public class LeaguePanel extends JPanel {
 		}
 		loading = false;
 		show(slot);
+		extraLeaguesPan.refresh();
 	}
 
 	// ------------------------------------------------------------ names

@@ -44,7 +44,7 @@ public class PesLab6Panel extends JPanel {
 		JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
 		JButton bLoad = new JButton("Load from game folder");
 		JButton bBrowse = new JButton("Choose PESLab6_Data...");
-		JButton bSave = new JButton("Save Project (with backup)");
+		JButton bSave = new JButton("Save & Publish Runtime");
 		JButton bPlay = new JButton("Play PESLab6");
 		top.add(bLoad);
 		top.add(bBrowse);
@@ -267,7 +267,7 @@ public class PesLab6Panel extends JPanel {
 
 	private void loadDataDir(File dir) {
 		try {
-			project = PesLab6Project.load(dir);
+			project = PesLab6Project.load(dir, of);
 			lblPath.setText("PESLab6 project: " + dir.getAbsolutePath()
 					+ (dir.isDirectory() ? "" : " (will be created on Save)"));
 			refreshLists();
@@ -309,14 +309,19 @@ public class PesLab6Panel extends JPanel {
 			return;
 		}
 		try {
-			project.save();
-			JOptionPane.showMessageDialog(this, "Saved PESLab6 project to:\n" + project.dataDir.getAbsolutePath(),
+			File rt = project.saveAndPublish(of);
+			if (onProjectSaved != null) {
+				onProjectSaved.run();
+			}
+			JOptionPane.showMessageDialog(this, "Saved PESLab6 project & published runtime to:\n" + rt.getAbsolutePath(),
 					"PESLab6", JOptionPane.INFORMATION_MESSAGE);
 		} catch (Exception ex) {
 			JOptionPane.showMessageDialog(this, "Save failed: " + ex.getMessage(),
 					"PESLab6", JOptionPane.ERROR_MESSAGE);
 		}
 	}
+
+	Runnable onProjectSaved;
 
 	void playPesLab6() {
 		File exe = of != null && of.fileName != null ? ExeLeagues.exeOf(of) : null;

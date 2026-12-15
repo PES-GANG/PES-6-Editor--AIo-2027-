@@ -1,6 +1,14 @@
 # Changelog
 
-Every new jar adds 0.0.1 to the version (0.0.1, 0.0.2, 0.0.3 ...).
+Every new jar adds 0.0.1 to the version (e.g. 0.0.1, 0.0.2, 0.0.3 ...).
+
+## 0.0.50 AIo (2026-12-14)
+- **PESLab6-style Add / Extra Leagues integrated inside `League/Cup` tab (`ExtraLeaguesPanel`, `LeaguePanel`, `PesLab6Project`, `PesLab6RuntimeInstaller`)**:
+  - Added an **Add / Extra Leagues (PESLab6+)** sub-tab directly inside **League/Cup** with a Countries & Leagues tree (up to 64 leagues across 8 pages), move up/down ordering, country grouping, PNG league & country logos, `Show in League Mode` toggle, and per-league team management (assign/move native clubs `64-203` or create new external teams `296-3193`, up to 40 teams per league).
+  - Automatically seeds the 8 native club leagues from the currently open Option File and `PES6.exe` when starting a new project, instead of empty placeholders.
+  - Added full **Save & Publish** runtime snapshot generator exporting `.peslab6/PESLab6_Data/runtime/` (`leagues.ini` v3, `countries.ini` v1, `registry.ini` v4, `team_league_registry.ini` v1, `PESLab6_TeamAssignments.txt`, `PESLab6_PlayerStore.bin` preserving existing external players, published PNG logos, and `runtime_loader/PesLab6_RuntimePath.txt`).
+  - Added built-in **Install Runtime (.pak)...** action that auto-detects or lets you select `PESLab6_Contenido.pak` and installs the PESLab6 runtime engine (`PesLab6.dll`, `PesLab6_RuntimeLoader`, `PESLab6_Play.exe`, Kitserver helper modules) directly into `<gameDir>/.peslab6/` so added leagues work in-game via **Play PESLab6**.
+  - Kept the `PESLab6` tab synchronized with `League/Cup` and upgraded its Save button to **Save & Publish Runtime**.
 
 ## 0.0.49 AIo (2026-12-14)
 - **Game executable (`PES6.exe`) selector alongside Option File (`PatchConfig`, `ExeLeagues`)**:
