@@ -826,15 +826,43 @@ public class TeamPanel extends JPanel implements ActionListener,
 			final int i = teamAt(row);
 			if (i < 0) {
 				final LeagueGroups.Group hg = groupAt(row);
-				if (LeagueSort.sortable(hg)) {
+				if (hg != null && !hg.national && !hg.hidden() && !hg.empty()) {
+					final String hgName = nameOfGroup(hg.key);
+					final java.util.List<Integer> hgClubs = new java.util.ArrayList<Integer>();
+					for (int c = hg.from; c <= hg.to && c < Clubs.total; c++) {
+						hgClubs.add(Integer.valueOf(c));
+					}
 					javax.swing.JPopupMenu hm = new javax.swing.JPopupMenu();
-					javax.swing.JMenuItem so = new javax.swing.JMenuItem("Sort the teams A-Z (in the game too)...");
-					so.addActionListener(new ActionListener() {
+					javax.swing.JMenuItem impLg = new javax.swing.JMenuItem("Import league pack (.pes6league) here...");
+					impLg.addActionListener(new ActionListener() {
 						public void actionPerformed(ActionEvent a) {
-							sortLeague(hg);
+							if (LeaguePackIO.importIntoClubsDialog(TeamPanel.this, of, flagChooser, hgName, hgClubs)) {
+								refresh();
+								tran.refresh();
+								if (flagPan != null) {
+									flagPan.refresh();
+								}
+							}
 						}
 					});
-					hm.add(so);
+					javax.swing.JMenuItem expLg = new javax.swing.JMenuItem("Export this league as pack (.pes6league)...");
+					expLg.addActionListener(new ActionListener() {
+						public void actionPerformed(ActionEvent a) {
+							LeaguePackIO.exportClubsDialog(TeamPanel.this, of, hgName, hgClubs);
+						}
+					});
+					hm.add(impLg);
+					hm.add(expLg);
+					if (LeagueSort.sortable(hg)) {
+						javax.swing.JMenuItem so = new javax.swing.JMenuItem("Sort the teams A-Z (in the game too)...");
+						so.addActionListener(new ActionListener() {
+							public void actionPerformed(ActionEvent a) {
+								sortLeague(hg);
+							}
+						});
+						hm.addSeparator();
+						hm.add(so);
+					}
 					hm.show(list, e.getX(), e.getY());
 				}
 				return;

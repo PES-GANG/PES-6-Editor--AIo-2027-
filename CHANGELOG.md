@@ -2,6 +2,9 @@
 
 Every new jar adds 0.0.1 to the version (e.g. 0.0.1, 0.0.2, 0.0.3 ...).
 
+## 0.0.59 AIo (2026-12-15)
+- **Import / export league pack on the blue league header of the `Team` tab (`TeamPanel`, `LeaguePackIO`)**: right-click any league header (native leagues as well, not only extra ones) for **Import league pack (.pes6league) here...** (replaces that league's clubs in order, with Undo in Tools > Teams & Leagues) and **Export this league as pack (.pes6league)...**. Both use the clubs under that header, so no league picker is needed.
+
 ## 0.0.58 AIo (2026-12-15)
 - **Fixed blank white emblems of created teams in game (`PesLab6RuntimeInstaller`, `PesLab6Project`)**: the PESLab6 loader leaves Kitserver untouched, so `PESLab6_EmblemServer.dll` / `PESLab6_KitProvider.dll` (extracted to `.peslab6/PESLab6_Data/kitserver_modules`) were never loaded and external teams showed white boxes. **Save & Publish** now copies those two modules (+ `PESLab6_EmblemServer.ini`) into the Kitserver folder and lists them in `kload.cfg` (`.bak-<date>` backups; `fserv.dll` / `bootserv.dll` are not replaced). Close the game first. Emblems copied to `GDB/PESLab6/emblems/<id>.png` are now 64x64.
 
