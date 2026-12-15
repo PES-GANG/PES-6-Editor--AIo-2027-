@@ -140,6 +140,7 @@ public final class PesLab6Project {
 			this.name = name;
 			if (rec != null && rec.length == PLAYER_STORE_RECORD_SIZE) {
 				System.arraycopy(rec, 0, this.record, 0, PLAYER_STORE_RECORD_SIZE);
+				normalizeFaceData(this.record);
 			}
 		}
 
@@ -652,6 +653,43 @@ public final class PesLab6Project {
 		}
 	}
 
+	/** "Neutral composed face" bytes PESLab6 writes at record offset 84 for created players (copied from its editor). */
+	private static final byte[] NEUTRAL_FACE = hexBytes(
+			"00 08 01 00 1B 46 38 73 C9 08 0C 00 3E 00 00 00 0F 00 00 00 00 89 77 57 8B 08 00 00 69 04 00 70 73 DB B6 61 61 C3 86 6D");
+	private static final byte[] NEUTRAL_FACE_MASK = hexBytes(
+			"80 FF 00 EF 00 00 0F 00 00 00 00 FF 3F FF 07 60 E0 FF 03 00 00 00 00 00 00 F0 FF FF FF FF FF FF FF FF FF FF FF FF FF FF");
+
+	private static byte[] hexBytes(String h) {
+		String[] p = h.trim().split("\\s+");
+		byte[] b = new byte[p.length];
+		for (int i = 0; i < p.length; i++) {
+			b[i] = (byte) Integer.parseInt(p[i], 16);
+		}
+		return b;
+	}
+
+	/**
+	 * Created (external) players need the face-composition bits of their 124-byte record set to PESLab6's
+	 * neutral value; otherwise the GDB face and hair of a record taken from another patch are applied on top of
+	 * a different head layout (stretched face, hair showing teeth). Same rule as PESLab6's own editor.
+	 */
+	static boolean normalizeFaceData(byte[] rec) {
+		if (rec == null || rec.length < 84 + NEUTRAL_FACE.length) {
+			return false;
+		}
+		boolean changed = false;
+		for (int i = 0; i < NEUTRAL_FACE.length; i++) {
+			int cur = rec[84 + i] & 0xFF;
+			int m = NEUTRAL_FACE_MASK[i] & 0xFF;
+			int nv = (cur & ~m) | (NEUTRAL_FACE[i] & 0xFF & m);
+			if (nv != cur) {
+				rec[84 + i] = (byte) nv;
+				changed = true;
+			}
+		}
+		return changed;
+	}
+
 	/** GDB of the active patch, used to export/import the kits of external teams (may be null). */
 	private GdbAssets kitGdb;
 
@@ -777,7 +815,7 @@ public final class PesLab6Project {
 	}
 
 	/** Largest side (px) of the face / hair HD textures of created players. The Den's own faces are 512x512 and bigger PECH textures showed stretched faces and wrong hair in game. */
-	static final int MAX_HD_SIDE = 512;
+	static final int MAX_HD_SIDE = 1024;
 
 	/** Downscales a PNG in place when a side is bigger than max (texture UVs are normalized, so no distortion). */
 	static boolean shrinkPng(File f, int max) {
