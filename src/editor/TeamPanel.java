@@ -618,7 +618,7 @@ public class TeamPanel extends JPanel implements ActionListener,
 
 	/** Appends PESLab6 extra leagues (uid >= 8) and their teams to the Team list so they can be edited directly here. */
 	private void appendExtraLeaguesToRows() {
-		if (of == null || of.fileName == null) {
+		if (!Editor.PESLAB6_ENABLED || of == null || of.fileName == null) {
 			return;
 		}
 		File exe = ExeLeagues.exeOf(of);

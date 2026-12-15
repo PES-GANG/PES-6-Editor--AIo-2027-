@@ -2,6 +2,9 @@
 
 Every new jar adds 0.0.1 to the version (e.g. 0.0.1, 0.0.2, 0.0.3 ...).
 
+## 0.0.71 AIo (2026-12-15)
+- **PESLab6 switched off for now**: the PESLab6 tab, the "Play with new exe" menu item and the extra leagues in the Team list are hidden (`Editor.PESLAB6_ENABLED = false`), because the installed PESLab6 engine does not show the created leagues. Nothing was deleted; set the flag to `true` to bring it back.
+
 ## 0.0.70 AIo (2026-12-15)
 - **Real faces, hair, boots and skins for created players (`PesLab6Project.mirrorVirtualMaps`)**: PESLab6 shows its created players to the game under *virtual* ids (persistent id + 27952, e.g. 5219 -> 33171: the `fserv` log prints `addr ... -> player 33171`), and `fserv`/`skins`/`bserv` look players up by that id. Our `map.txt` lines were keyed by 5000+, so they never matched and the game drew a composed face. Save & Publish now copies every faces/hair/boots/skins line of a created player (ids 5000..5999) to its virtual id. Ids 6391+ are not mirrored yet (their virtual range is not known).
 
