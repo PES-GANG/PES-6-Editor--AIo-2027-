@@ -2,6 +2,9 @@
 
 Every new jar adds 0.0.1 to the version (e.g. 0.0.1, 0.0.2, 0.0.3 ...).
 
+## 0.0.73 AIo (2026-12-15)
+- **Runtime short names are always 3 letters/digits**: PESLab6's own editor refuses to publish a team unless its short name matches `[A-Za-z0-9]{3}`. Teams such as "CC" (Colo-Colo) were written as 2 characters. Save & Publish now writes exactly three (derived from the name when needed) to `registry.ini` and the emblem registry; the project file keeps the original text.
+
 ## 0.0.72 AIo (2026-12-15)
 - **PESLab6 back on, now in the format the current engine reads (`PesLab6League32`)**: found in PESLab6's own editor (`League32PublisherGuard`) that after publishing it rewrites `leagues.ini`, `registry.ini` and `team_league_registry.ini` into the *logical league window* contract (`core_mode=LOGICAL_LEAGUE32_R3`, up to 64 logical leagues, page = index/8+1, physical uid = index%8, plus `league_page_N_uids`, `logical_*`/`physical_uid` keys on every league and team). We were writing the old `UNIVERSAL_COPYLEAGUE` contract with `external_league_limit_uid=7`, so the 9th league and beyond never appeared in the game. Save & Publish now applies the same rewrite.
 
