@@ -990,6 +990,56 @@ public final class PesLab6Project {
 		return total;
 	}
 
+	/** PESLab6 shows created players to the game (and to fserv) under "virtual" ids: persistent id + this delta. */
+	static final int VIRTUAL_DELTA = 0x80B8 - 5000;
+
+	/**
+	 * fserv, skins and bserv look players up by the id the game sees, which for a created player is its virtual id
+	 * (log: "addr ... -> player 33171" for persistent id 5219), so map.txt lines keyed by 5000+ never match.
+	 * Copies every faces/hair/boots/skins line of a created player (5000..5999) to its virtual id.
+	 */
+	int mirrorVirtualMaps() throws IOException {
+		if (kitGdb == null || !kitGdb.ok()) {
+			return 0;
+		}
+		String stamp = new java.text.SimpleDateFormat("yyyyMMdd-HHmmss").format(new java.util.Date());
+		int total = 0;
+		for (int c = 0; c < TeamTransfer.CATS.length; c++) {
+			String cat = TeamTransfer.CATS[c];
+			java.util.Set<Integer> virt = new HashSet<Integer>();
+			List<String> add = new ArrayList<String>();
+			for (int i = 0; i < externalPlayers.size(); i++) {
+				int pid = externalPlayers.get(i).id;
+				if (pid < 5000 || pid > 5999) {
+					continue;
+				}
+				String rel = kitGdb.mapped(cat, pid);
+				if (rel == null) {
+					continue;
+				}
+				int vid = pid + VIRTUAL_DELTA;
+				virt.add(Integer.valueOf(vid));
+				String line = vid + ",\"" + TeamTransfer.clean(rel).replace('/', '\\') + "\"";
+				if ("skins".equals(cat)) {
+					String gl = kitGdb.mapped2("skins", pid);
+					if (gl != null) {
+						line = vid + ", \"" + TeamTransfer.clean(rel).replace('/', '\\') + "\", \""
+								+ TeamTransfer.clean(gl).replace('/', '\\') + "\"";
+					}
+				}
+				add.add(line);
+			}
+			if (!virt.isEmpty()) {
+				TeamTransfer.editMap(kitGdb, cat, virt, -1, add, stamp, "replaced by mirror of created player");
+				total += add.size();
+			}
+		}
+		if (total > 0) {
+			kitGdb.invalidate();
+		}
+		return total;
+	}
+
 	/** Imports a .pes6team package (name, shortName, emblem.png, 124-byte players & shirt numbers) into an ExternalTeam. */
 	public int importPes6TeamIntoExternal(ExternalTeam t, File zipFile) throws IOException {
 		if (t == null || zipFile == null || !zipFile.isFile()) {
@@ -1472,6 +1522,7 @@ public final class PesLab6Project {
 		try {
 			kitGdb = PatchConfig.get(of).gdb();
 			clearStalePlayerMaps();
+			mirrorVirtualMaps();
 			shrinkExistingHdTextures();
 		} catch (IOException e) {
 			// optional cleanup: never blocks Save & Publish

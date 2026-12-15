@@ -2,6 +2,9 @@
 
 Every new jar adds 0.0.1 to the version (e.g. 0.0.1, 0.0.2, 0.0.3 ...).
 
+## 0.0.70 AIo (2026-12-15)
+- **Real faces, hair, boots and skins for created players (`PesLab6Project.mirrorVirtualMaps`)**: PESLab6 shows its created players to the game under *virtual* ids (persistent id + 27952, e.g. 5219 -> 33171: the `fserv` log prints `addr ... -> player 33171`), and `fserv`/`skins`/`bserv` look players up by that id. Our `map.txt` lines were keyed by 5000+, so they never matched and the game drew a composed face. Save & Publish now copies every faces/hair/boots/skins line of a created player (ids 5000..5999) to its virtual id. Ids 6391+ are not mirrored yet (their virtual range is not known).
+
 ## 0.0.69 AIo (2026-12-15)
 - **Imported teams in created leagues now use native Option File players**: the other patch's players are written as real players of the Option File (free ids / players without a team, like a normal team import) and the created team's roster points to them, so the game draws them through `fserv` with their real GDB faces, hair, boots and skins. Created players (ids 5000+) never go through `fserv`, which is why their faces looked wrong. Players that do not fit fall back to created players. After importing, **File > Save** the Option File, then Save & Publish. Export of such teams reads the native records from the Option File.
 
