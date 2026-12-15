@@ -2,6 +2,17 @@
 
 Every new jar adds 0.0.1 to the version (e.g. 0.0.1, 0.0.2, 0.0.3 ...).
 
+## 0.0.53 AIo (2026-12-15)
+- **Fixed extra league & created team logo loading in-game (`PesLab6Project`)**:
+  - Publishes league logos to `runtime/assets/leagues/<uid>/logo.png` (and auto-migrates legacy `assets/leagues/league_<uid>.png` logos on Save & Publish) so `PesLab6_RuntimeLoader` and `PesLab6_LeagueMode` load them directly in-game.
+  - Generates default shield PNG emblems for created external teams (`296..3193`), publishes them to `runtime/assets/teams/<id>/badge.png` and `<kitserver>/GDB/PESLab6/emblems/<id>.png`, and emits `emblem_key=0x2000+(id-296)` + `image=<id>.png` in `registry.ini`.
+- **Consolidated all extra-league tools under `PESLab6 (by villapilla)` & replaced launcher button with `Play with new exe` (`Editor`, `LeaguePanel`, `PesLab6Panel`, `ExtraLeaguesPanel`)**:
+  - Removed the `Add / Extra Leagues` sub-tab from `League/Cup` (keeping `League/Cup` strictly for native Option File leagues & cups) and unified the full Countries & Extra Leagues tree, External Teams (`296-3193`), and Cups inside the renamed **`PESLab6 (by villapilla)`** tab.
+  - Replaced **Play PESLab6** with **Play with new exe** across the tab and **Tools > Patch & System**, launching `new<OriginalExe>` directly.
+- **Full right-click context menu + `Delete team` for created teams in the `Team` tab (`TeamPanel`, `ExtraTeamEditPanel`, `PesLab6Project`)**:
+  - Right-clicking a created team (`296+`) in `Team` now offers the same workflow as native clubs: **Squad and tactics...**, **Swap slot with another club...**, **Move to another league...**, **Change emblem PNG...**, **Export team...** (`.pes6team`), **Import team here...** (`.pes6team` full import of name, short name, emblem PNG, 124-byte players & shirt numbers), plus **Delete team...** (permanently removing the team and cleaning orphan external players).
+  - Right-clicking an extra league header in `Team` also offers **+ Add new team here...**, **Sort the teams A-Z...**, **Change league logo PNG...**, and **Delete extra league...**.
+
 ## 0.0.52 AIo (2026-12-14)
 - **Fixed `team_league_registry.ini` reciprocity so extra leagues load in-game (`PesLab6Project`)**:
   - Added the required `[meta]` totals (`team_count`, `native_team_count`, `external_team_count`, `max_team_id`) and per-team reciprocity fields (`league_position`, `team_order`) expected by `PesLab6_RuntimeLoader_v0_52a.exe`, eliminating the `UNIVERSAL_REGISTRY_NOT_LOADED` / `TEAM_POSITION_RECIPROCITY_FAIL` fatal error.

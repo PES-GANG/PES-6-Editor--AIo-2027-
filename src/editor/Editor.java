@@ -232,25 +232,17 @@ public class Editor extends JFrame {
 		callPan = new CallnamesPanel(of);
 		tabbedPane.addTab("Callnames", null, callPan, null);
 		pesLab6Pan = new PesLab6Panel(of);
-		leaguePan.extraLeaguesPan.onProjectSaved = new Runnable() {
-			public void run() {
-				pesLab6Pan.refresh();
-				teamPan.refresh();
-			}
-		};
 		pesLab6Pan.onProjectSaved = new Runnable() {
 			public void run() {
-				leaguePan.extraLeaguesPan.refresh();
 				teamPan.refresh();
 			}
 		};
 		teamPan.onExtraProjectChanged = new Runnable() {
 			public void run() {
-				leaguePan.extraLeaguesPan.refresh();
 				pesLab6Pan.refresh();
 			}
 		};
-		tabbedPane.addTab("PESLab6", null, pesLab6Pan, null);
+		tabbedPane.addTab("PESLab6 (by villapilla)", null, pesLab6Pan, null);
 		tabbedPane.addTab("PES / Shop", null, wenShop, null);
 		// Stat Adjust and OF2 Import tabs removed (0.0.9); the panels are still
 		// built because other code refreshes them.
@@ -802,10 +794,10 @@ public class Editor extends JFrame {
 
 		JMenu patchMenu = new JMenu("Patch & System");
 		patchMenu.add(gameDirItem);
-		JMenuItem playLabItem = new JMenuItem("Play PESLab6");
+		JMenuItem playLabItem = new JMenuItem("Play with new exe");
 		playLabItem.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent e) {
-				pesLab6Pan.playPesLab6();
+				pesLab6Pan.playWithNewExe();
 			}
 		});
 		patchMenu.add(playLabItem);

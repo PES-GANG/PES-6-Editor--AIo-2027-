@@ -114,8 +114,12 @@ public final class ExtraLeaguesProbe {
 			check(leaguesTxt.contains("[league.8]"), "leagues.ini contains [league.8]");
 			check(leaguesTxt.contains("name=New League 9"), "leagues.ini contains default extra league name");
 			check(leaguesTxt.contains("all_ids=296"), "leagues.ini contains all_ids=296");
-			check(leaguesTxt.contains("logo=assets/leagues/league_8.png"), "leagues.ini contains published logo path");
-			check(new File(rt, "assets/leagues/league_8.png").isFile(), "League logo copied to runtime/assets/leagues/");
+			check(leaguesTxt.contains("logo=assets/leagues/8/logo.png"),
+					"leagues.ini contains exact runtime logo path assets/leagues/8/logo.png");
+			check(new File(rt, "assets/leagues/8/logo.png").isFile(),
+					"League logo copied to runtime/assets/leagues/8/logo.png");
+			check(new File(rt, "assets/teams/296/badge.png").isFile(),
+					"External team emblem copied to runtime/assets/teams/296/badge.png");
 
 			String countriesTxt = new String(Files.readAllBytes(countriesIni.toPath()), StandardCharsets.UTF_8);
 			check(countriesTxt.contains("name=Chile") && countriesTxt.contains("league_uids=8"),
@@ -123,8 +127,9 @@ public final class ExtraLeaguesProbe {
 
 			String regTxt = new String(Files.readAllBytes(registryIni.toPath()), StandardCharsets.UTF_8);
 			check(regTxt.contains("[team.296]") && regTxt.contains("name=Dummy FC")
-					&& regTxt.contains("external_player_count=22"),
-					"registry.ini contains Dummy FC and external_player_count=22");
+					&& regTxt.contains("external_player_count=22")
+					&& regTxt.contains("emblem_key=0x2000") && regTxt.contains("image=296.png"),
+					"registry.ini contains Dummy FC, external_player_count=22, and emblem_key=0x2000");
 
 			String tlrTxt = new String(Files.readAllBytes(teamLeagueIni.toPath()), StandardCharsets.UTF_8);
 			check(tlrTxt.contains("format=PESLab6.TeamLeagueRegistry.v1")
@@ -163,10 +168,25 @@ public final class ExtraLeaguesProbe {
 					&& PesLab6Project.findShadowingVanillaEmblems(sandbox).isEmpty(),
 					"Restores shadowing vanilla emblem safely to .bak");
 
-			// 4. Smoke-instantiate ExtraLeaguesPanel & LeaguePanel
+			// 5. Test .pes6team export/import into created external team + deleteExternalTeam
+			File pkg = new File(sandbox, "DummyFC.pes6team");
+			int expCount = reloaded.exportExternalTeamAsPes6Team(reloaded.externalTeams.get(0),
+					reloaded.findLeagueByUid(8), pkg);
+			check(expCount == 22 && pkg.isFile(), "Exported created external team as .pes6team (22 players)");
+			PesLab6Project.ExternalTeam second = reloaded.createDefaultExternalTeam(reloaded.findLeagueByUid(8), "Second FC", "SEC");
+			reloaded.externalPlayers.get(0).setName("Star Striker");
+			reloaded.exportExternalTeamAsPes6Team(reloaded.externalTeams.get(0), reloaded.findLeagueByUid(8), pkg);
+			int impCount = reloaded.importPes6TeamIntoExternal(second, pkg);
+			check(impCount == 22 && "Dummy FC".equals(second.name), "Imported .pes6team into created external team");
+			check(reloaded.deleteExternalTeam(second.id) && reloaded.externalTeams.size() == 1
+					&& reloaded.externalPlayers.size() == 22,
+					"deleteExternalTeam removes team and cleans orphan players");
+
+			// 6. Smoke-instantiate LeaguePanel (clean native) & PesLab6Panel (embeds ExtraLeaguesPanel)
 			OptionFile dummyOf = new OptionFile();
-			LeaguePanel lp = new LeaguePanel(dummyOf);
-			check(lp.extraLeaguesPan != null, "LeaguePanel embeds ExtraLeaguesPanel");
+			new LeaguePanel(dummyOf);
+			PesLab6Panel plp = new PesLab6Panel(dummyOf);
+			check(plp.extraLeaguesPan != null, "PesLab6Panel embeds ExtraLeaguesPanel");
 
 			System.out.println("ALL EXTRA LEAGUES PROBE CHECKS PASSED!");
 		} finally {

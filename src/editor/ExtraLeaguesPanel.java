@@ -67,7 +67,7 @@ public class ExtraLeaguesPanel extends JPanel {
 	private final JLabel lblRuntime = new JLabel("Runtime: Not checked");
 	private final JButton btnInstallRuntime = new JButton("Install Runtime (.pak)...");
 	private final JButton btnSavePublish = new JButton("Save & Publish");
-	private final JButton btnPlay = new JButton("Play PESLab6");
+	private final JButton btnPlay = new JButton("Play with new exe");
 
 	private final JLabel lblCount = new JLabel("Leagues: 0 / 64");
 	private final DefaultMutableTreeNode rootNode = new DefaultMutableTreeNode("Leagues");
@@ -200,7 +200,7 @@ public class ExtraLeaguesPanel extends JPanel {
 		});
 		btnPlay.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent e) {
-				playPesLab6();
+				playWithNewExe();
 			}
 		});
 	}
@@ -267,13 +267,15 @@ public class ExtraLeaguesPanel extends JPanel {
 
 		JPanel teamBtns = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
 		JButton bAddNative = new JButton("+ Native Club...");
-		JButton bAddExt = new JButton("+ External Team (296+)...");
+		JButton bAddExt = new JButton("+ New Team (296+)...");
 		JButton bRemTeam = new JButton("Remove");
+		JButton bDelTeam = new JButton("Delete Team");
 		JButton bTeamUp = new JButton("Up");
 		JButton bTeamDown = new JButton("Down");
 		teamBtns.add(bAddNative);
 		teamBtns.add(bAddExt);
 		teamBtns.add(bRemTeam);
+		teamBtns.add(bDelTeam);
 		teamBtns.add(bTeamUp);
 		teamBtns.add(bTeamDown);
 		teamsPane.add(teamBtns, BorderLayout.SOUTH);
@@ -334,6 +336,11 @@ public class ExtraLeaguesPanel extends JPanel {
 		bRemTeam.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent e) {
 				removeSelectedTeamFromLeague();
+			}
+		});
+		bDelTeam.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				deleteSelectedExternalTeam();
 			}
 		});
 		bTeamUp.addActionListener(new ActionListener() {
@@ -447,7 +454,7 @@ public class ExtraLeaguesPanel extends JPanel {
 	private void updateRuntimeStatus() {
 		boolean ok = PesLab6RuntimeInstaller.isInstalled(gameDir);
 		File launcher = PesLab6RuntimeInstaller.findPlayExe(gameDir, gameExe);
-		btnPlay.setText(launcher != null ? ("Play (" + launcher.getName() + ")") : "Play PESLab6");
+		btnPlay.setText(launcher != null ? ("Play with new exe (" + launcher.getName() + ")") : "Play with new exe");
 		if (gameDir == null) {
 			lblRuntime.setText("Runtime: No game folder");
 			lblRuntime.setForeground(Color.GRAY);
@@ -863,6 +870,33 @@ public class ExtraLeaguesPanel extends JPanel {
 		rebuildTree(selectedLeague);
 	}
 
+	private void deleteSelectedExternalTeam() {
+		if (project == null || selectedLeague == null) {
+			return;
+		}
+		int idx = teamsList.getSelectedIndex();
+		if (idx < 0 || idx >= selectedLeague.teamIds.size()) {
+			return;
+		}
+		int tid = selectedLeague.teamIds.get(idx).intValue();
+		if (tid < PesLab6Project.MIN_EXTERNAL_ID || tid > PesLab6Project.MAX_EXTERNAL_ID) {
+			JOptionPane.showMessageDialog(this,
+					"Native clubs (64-203) cannot be deleted permanently; use 'Remove' to unassign from this league.");
+			return;
+		}
+		PesLab6Project.ExternalTeam ext = project.findExternalTeamById(tid);
+		String name = ext != null ? ext.name : ("Team " + tid);
+		if (JOptionPane.showConfirmDialog(this,
+				"Permanently delete created team [" + tid + "] " + name + " and its exclusive players?",
+				"Delete Team", JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) {
+			return;
+		}
+		project.deleteExternalTeam(tid);
+		markDirty("Deleted external team [" + tid + "] " + name + ".");
+		refreshLeagueTeamsList(selectedLeague);
+		rebuildTree(selectedLeague);
+	}
+
 	private void moveSelectedTeamInLeague(int delta) {
 		if (project == null || selectedLeague == null) {
 			return;
@@ -957,7 +991,7 @@ public class ExtraLeaguesPanel extends JPanel {
 		}
 	}
 
-	void playPesLab6() {
+	void playWithNewExe() {
 		if (gameDir == null) {
 			JOptionPane.showMessageDialog(this, "Open an Option File first.");
 			return;
@@ -965,7 +999,7 @@ public class ExtraLeaguesPanel extends JPanel {
 		if (dirty) {
 			int ans = JOptionPane.showConfirmDialog(this,
 					"You have unpublished league changes. Save & Publish before launching?",
-					"Play PESLab6", JOptionPane.YES_NO_CANCEL_OPTION);
+					"Play with new exe", JOptionPane.YES_NO_CANCEL_OPTION);
 			if (ans == JOptionPane.CANCEL_OPTION) {
 				return;
 			}
@@ -974,16 +1008,20 @@ public class ExtraLeaguesPanel extends JPanel {
 			}
 		}
 		try {
+			File newExe = PesLab6RuntimeInstaller.injectedLauncherFile(gameDir, gameExe);
+			if (newExe != null && !newExe.isFile() && PesLab6RuntimeInstaller.isInstalled(gameDir)) {
+				PesLab6RuntimeInstaller.ensureInjectedLauncher(gameDir, gameExe);
+			}
 			if (!PesLab6Project.launchPlayExe(gameDir, gameExe)) {
 				JOptionPane.showMessageDialog(this,
-						"Injected launcher (new" + (gameExe != null ? gameExe.getName() : "PES6.exe")
+						"Injected launcher (" + (newExe != null ? newExe.getName() : "newPES6.exe")
 								+ ") not found in this game folder.\n"
 								+ "Click 'Install Runtime (.pak)...' and select PESLab6_Contenido.pak first.",
-						"Play PESLab6", JOptionPane.WARNING_MESSAGE);
+						"Play with new exe", JOptionPane.WARNING_MESSAGE);
 			}
 		} catch (Exception ex) {
-			JOptionPane.showMessageDialog(this, "Could not launch PESLab6 Play.exe:\n" + ex.getMessage(),
-					"Play PESLab6", JOptionPane.ERROR_MESSAGE);
+			JOptionPane.showMessageDialog(this, "Could not launch new exe:\n" + ex.getMessage(),
+					"Play with new exe", JOptionPane.ERROR_MESSAGE);
 		}
 	}
 

@@ -114,6 +114,7 @@ public final class PesLab6Project {
 		public String shortName;
 		public int leagueUid;
 		public int order;
+		public String logoRelative = "";
 		public final int[] roster = new int[32];
 		public final int[] shirtNumber = new int[32];
 
@@ -397,6 +398,7 @@ public final class PesLab6Project {
 			int luid = parseInt(kv.get("team." + i + ".leagueUid"), 8);
 			ExternalTeam t = new ExternalTeam(id, name, sname, luid);
 			t.order = parseInt(kv.get("team." + i + ".order"), i);
+			t.logoRelative = nonNull(kv.get("team." + i + ".logo"), "");
 			String rstr = kv.get("team." + i + ".roster");
 			if (rstr != null && rstr.trim().length() > 0) {
 				String[] parts = rstr.split(",");
@@ -574,14 +576,273 @@ public final class PesLab6Project {
 		}
 		externalTeams.add(t);
 		lg.teamIds.add(Integer.valueOf(id));
+		generateDefaultTeamLogo(t);
 		return t;
 	}
 
-	/** Generates a clean 128x128 default shield PNG for a league and saves it to dataDir/assets/leagues/. */
+	/** Generates a clean 128x128 default emblem PNG for an external team. */
+	public void generateDefaultTeamLogo(ExternalTeam t) throws IOException {
+		if (t == null || dataDir == null) {
+			return;
+		}
+		BufferedImage img = buildShieldImage(t.shortName != null && !t.shortName.isEmpty() ? t.shortName : ("T" + t.id),
+				new Color(40, 110, 65), new Color(18, 56, 32));
+		assignExternalTeamLogoImage(t, img);
+	}
+
+	/** Assigns a BufferedImage as an external team's PNG emblem in dataDir/assets/teams/<id>/badge.png. */
+	public void assignExternalTeamLogoImage(ExternalTeam t, BufferedImage img) throws IOException {
+		if (t == null || img == null || dataDir == null) {
+			throw new IOException("Invalid external team emblem.");
+		}
+		String rel = "assets/teams/" + t.id + "/badge.png";
+		File dst = new File(dataDir, rel.replace('/', File.separatorChar));
+		File parent = dst.getParentFile();
+		if (parent != null && !parent.exists() && !parent.mkdirs()) {
+			throw new IOException("Could not create directory: " + parent.getAbsolutePath());
+		}
+		ImageIO.write(img, "png", dst);
+		t.logoRelative = rel;
+	}
+
+	public void assignExternalTeamLogo(ExternalTeam t, File sourceImage) throws IOException {
+		if (t == null || sourceImage == null || !sourceImage.isFile()) {
+			throw new IOException("Invalid image file.");
+		}
+		BufferedImage img = ImageIO.read(sourceImage);
+		if (img == null) {
+			throw new IOException("Selected file is not a valid image.");
+		}
+		assignExternalTeamLogoImage(t, img);
+	}
+
+	/** Deletes an external team (296..3193), removes it from all leagues, and cleans up orphan external players. */
+	public boolean deleteExternalTeam(int teamId) {
+		ExternalTeam target = null;
+		for (int i = 0; i < externalTeams.size(); i++) {
+			if (externalTeams.get(i).id == teamId) {
+				target = externalTeams.remove(i);
+				break;
+			}
+		}
+		boolean removedFromLeague = false;
+		for (int i = 0; i < leagues.size(); i++) {
+			if (leagues.get(i).teamIds.remove(Integer.valueOf(teamId))) {
+				removedFromLeague = true;
+			}
+		}
+		removeOrphanExternalPlayers();
+		return target != null || removedFromLeague;
+	}
+
+	public void removeOrphanExternalPlayers() {
+		Set<Integer> referenced = new HashSet<Integer>();
+		for (int i = 0; i < externalTeams.size(); i++) {
+			ExternalTeam t = externalTeams.get(i);
+			for (int s = 0; s < 32; s++) {
+				if (t.roster[s] >= 5000) {
+					referenced.add(Integer.valueOf(t.roster[s]));
+				}
+			}
+		}
+		for (int i = externalPlayers.size() - 1; i >= 0; i--) {
+			if (!referenced.contains(Integer.valueOf(externalPlayers.get(i).id))) {
+				externalPlayers.remove(i);
+			}
+		}
+	}
+
+	/** Imports a .pes6team package (name, shortName, emblem.png, 124-byte players & shirt numbers) into an ExternalTeam. */
+	public int importPes6TeamIntoExternal(ExternalTeam t, File zipFile) throws IOException {
+		if (t == null || zipFile == null || !zipFile.isFile()) {
+			throw new IOException("Invalid .pes6team file.");
+		}
+		java.util.zip.ZipFile zf = new java.util.zip.ZipFile(zipFile);
+		try {
+			java.util.zip.ZipEntry pe = zf.getEntry("team.properties");
+			java.util.Properties props = new java.util.Properties();
+			if (pe != null) {
+				java.io.InputStream in = zf.getInputStream(pe);
+				try {
+					props.load(new InputStreamReader(in, StandardCharsets.UTF_8));
+				} finally {
+					in.close();
+				}
+			}
+			String name = props.getProperty("name");
+			if (name != null && !name.trim().isEmpty()) {
+				t.name = name.trim();
+			}
+			String abv = props.getProperty("abv");
+			if (abv != null && !abv.trim().isEmpty()) {
+				String s = abv.trim().toUpperCase();
+				t.shortName = s.length() > 3 ? s.substring(0, 3) : s;
+			}
+
+			byte[] nums = readZipBytes(zf, "of/numbers.bin");
+			// Release previous external players owned exclusively by this team before replacing
+			for (int s = 0; s < 32; s++) {
+				t.roster[s] = -1;
+				t.shirtNumber[s] = (nums != null && s < nums.length && (nums[s] & 0xFF) < 99)
+						? ((nums[s] & 0xFF) + 1) : (s + 1);
+			}
+			removeOrphanExternalPlayers();
+
+			int importedPlayers = 0;
+			for (int k = 0; k < 32; k++) {
+				byte[] rec = readZipBytes(zf, "players/" + k + ".bin");
+				if (rec == null || rec.length != PLAYER_STORE_RECORD_SIZE) {
+					continue;
+				}
+				int newPid = nextExternalPlayerId();
+				if (newPid < 0) {
+					break;
+				}
+				String pName = extractPlayerName(rec, newPid);
+				ExternalPlayer ep = new ExternalPlayer(newPid, pName, rec);
+				externalPlayers.add(ep);
+				t.roster[k] = newPid;
+				importedPlayers++;
+			}
+			// Ensure at least 16 players so PESLab6 playable roster gate is satisfied
+			for (int k = 0; k < 32 && countAssignedSlots(t) < 16; k++) {
+				if (t.roster[k] < 0) {
+					int newPid = nextExternalPlayerId();
+					if (newPid < 0) {
+						break;
+					}
+					String pName = "Dummy " + (k + 1);
+					externalPlayers.add(new ExternalPlayer(newPid, pName, buildDummyPlayerRecord(pName, k)));
+					t.roster[k] = newPid;
+				}
+			}
+
+			java.util.zip.ZipEntry embEntry = zf.getEntry("emblem.png");
+			if (embEntry != null) {
+				java.io.InputStream ein = zf.getInputStream(embEntry);
+				try {
+					BufferedImage emb = ImageIO.read(ein);
+					if (emb != null) {
+						assignExternalTeamLogoImage(t, emb);
+					}
+				} finally {
+					ein.close();
+				}
+			}
+			return importedPlayers;
+		} finally {
+			zf.close();
+		}
+	}
+
+	/** Exports an ExternalTeam (name, shortName, emblem.png, players & numbers) as a standard .pes6team ZIP package. */
+	public int exportExternalTeamAsPes6Team(ExternalTeam t, League lg, File outZip) throws IOException {
+		if (t == null || outZip == null) {
+			throw new IOException("Invalid export parameters.");
+		}
+		java.util.Properties p = new java.util.Properties();
+		p.setProperty("format", "1");
+		p.setProperty("kind", "club");
+		p.setProperty("name", t.name);
+		p.setProperty("abv", nonNull(t.shortName, "DUM"));
+		p.setProperty("group", lg != null ? lg.name : "Extra League");
+		p.setProperty("squadSize", "32");
+
+		byte[] numbers = new byte[32];
+		Arrays.fill(numbers, (byte) 0xFF);
+
+		java.util.zip.ZipOutputStream zos = new java.util.zip.ZipOutputStream(new FileOutputStream(outZip));
+		int exportedPlayers = 0;
+		try {
+			for (int k = 0; k < 32; k++) {
+				int num = t.shirtNumber[k];
+				if (num >= 1 && num <= 99) {
+					numbers[k] = (byte) (num - 1);
+				}
+				int pid = t.roster[k];
+				if (pid < 0) {
+					continue;
+				}
+				ExternalPlayer ep = findExternalPlayerById(pid);
+				byte[] rec = ep != null ? ep.record : buildDummyPlayerRecord("Dummy " + (k + 1), k);
+				p.setProperty("player." + k + ".id", String.valueOf(pid));
+				p.setProperty("player." + k + ".name", ep != null ? ep.name : ("Dummy " + (k + 1)));
+				putZipEntry(zos, "players/" + k + ".bin", rec);
+				exportedPlayers++;
+			}
+			p.setProperty("players", String.valueOf(exportedPlayers));
+			putZipEntry(zos, "of/numbers.bin", numbers);
+
+			File logo = resolveAssetFile(t.logoRelative);
+			if (logo != null && logo.isFile()) {
+				putZipEntry(zos, "emblem.png", Files.readAllBytes(logo.toPath()));
+			}
+
+			java.io.ByteArrayOutputStream pb = new java.io.ByteArrayOutputStream();
+			OutputStreamWriter pw = new OutputStreamWriter(pb, StandardCharsets.UTF_8);
+			p.store(pw, "PES 6 Editor AIo external team package");
+			pw.flush();
+			putZipEntry(zos, "team.properties", pb.toByteArray());
+		} finally {
+			zos.close();
+		}
+		return exportedPlayers;
+	}
+
+	private static int countAssignedSlots(ExternalTeam t) {
+		int n = 0;
+		for (int i = 0; i < 32; i++) {
+			if (t.roster[i] >= 0) {
+				n++;
+			}
+		}
+		return n;
+	}
+
+	private static byte[] readZipBytes(java.util.zip.ZipFile zf, String entryName) throws IOException {
+		java.util.zip.ZipEntry ze = zf.getEntry(entryName);
+		if (ze == null) {
+			return null;
+		}
+		java.io.InputStream in = zf.getInputStream(ze);
+		try {
+			java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+			byte[] buf = new byte[4096];
+			int r;
+			while ((r = in.read(buf)) != -1) {
+				bos.write(buf, 0, r);
+			}
+			return bos.toByteArray();
+		} finally {
+			in.close();
+		}
+	}
+
+	private static void putZipEntry(java.util.zip.ZipOutputStream zos, String name, byte[] data) throws IOException {
+		java.util.zip.ZipEntry ze = new java.util.zip.ZipEntry(name);
+		zos.putNextEntry(ze);
+		zos.write(data);
+		zos.closeEntry();
+	}
+
+	/** Generates a clean 128x128 default shield PNG for a league in dataDir/assets/leagues/<uid>/logo.png. */
 	public void generateDefaultLeagueLogo(League lg) throws IOException {
 		if (lg == null || dataDir == null) {
 			return;
 		}
+		BufferedImage img = buildShieldImage(buildBadgeText(lg.name, lg.uid),
+				new Color(24, 66, 138), new Color(12, 32, 74));
+		String rel = "assets/leagues/" + lg.uid + "/logo.png";
+		File dst = new File(dataDir, rel.replace('/', File.separatorChar));
+		File parent = dst.getParentFile();
+		if (parent != null && !parent.exists() && !parent.mkdirs()) {
+			throw new IOException("Could not create directory: " + parent.getAbsolutePath());
+		}
+		ImageIO.write(img, "png", dst);
+		lg.logoRelative = rel;
+	}
+
+	private static BufferedImage buildShieldImage(String badge, Color topColor, Color botColor) {
 		BufferedImage img = new BufferedImage(128, 128, BufferedImage.TYPE_INT_ARGB);
 		Graphics2D g = img.createGraphics();
 		try {
@@ -590,14 +851,13 @@ public final class PesLab6Project {
 			Polygon shield = new Polygon(
 					new int[] { 20, 108, 108, 64, 20 },
 					new int[] { 14, 14, 78, 114, 78 }, 5);
-			g.setPaint(new GradientPaint(0, 14, new Color(24, 66, 138), 0, 114, new Color(12, 32, 74)));
+			g.setPaint(new GradientPaint(0, 14, topColor, 0, 114, botColor));
 			g.fillPolygon(shield);
 			g.setColor(new Color(225, 185, 65));
 			g.setStroke(new BasicStroke(5f));
 			g.drawPolygon(shield);
 
-			String badge = buildBadgeText(lg.name, lg.uid);
-			g.setFont(new Font("SansSerif", Font.BOLD, badge.length() <= 2 ? 38 : 30));
+			g.setFont(new Font("SansSerif", Font.BOLD, badge.length() <= 2 ? 38 : 28));
 			g.setColor(Color.WHITE);
 			FontMetrics fm = g.getFontMetrics();
 			int tx = (128 - fm.stringWidth(badge)) / 2;
@@ -606,14 +866,7 @@ public final class PesLab6Project {
 		} finally {
 			g.dispose();
 		}
-		File dir = new File(dataDir, "assets" + File.separator + "leagues");
-		if (!dir.exists() && !dir.mkdirs()) {
-			throw new IOException("Could not create directory: " + dir.getAbsolutePath());
-		}
-		String rel = "assets/leagues/league_" + lg.uid + ".png";
-		File dst = new File(dataDir, rel.replace('/', File.separatorChar));
-		ImageIO.write(img, "png", dst);
-		lg.logoRelative = rel;
+		return img;
 	}
 
 	private static String buildBadgeText(String name, int uid) {
@@ -814,15 +1067,20 @@ public final class PesLab6Project {
 			}
 		}
 
-		// Publish league & country logo PNGs into runtime/assets/...
+		// Publish league logos into runtime/assets/leagues/<uid>/logo.png (exact path expected by PesLab6_RuntimeLoader!)
 		Map<Integer, String> publishedLeagueLogos = new HashMap<Integer, String>();
 		for (int i = 0; i < leagues.size(); i++) {
 			League lg = leagues.get(i);
-			File src = resolveAssetFile(lg.logoRelative);
+			File src = resolveLeagueLogoSource(lg);
 			if (src != null && src.isFile()) {
-				String rel = "assets/leagues/league_" + lg.uid + ".png";
+				String rel = "assets/leagues/" + lg.uid + "/logo.png";
 				File dst = new File(runtimeDir, rel.replace('/', File.separatorChar));
+				File dstParent = dst.getParentFile();
+				if (dstParent != null && !dstParent.exists()) {
+					dstParent.mkdirs();
+				}
 				Files.copy(src.toPath(), dst.toPath(), StandardCopyOption.REPLACE_EXISTING);
+				lg.logoRelative = rel;
 				publishedLeagueLogos.put(Integer.valueOf(lg.uid), rel);
 			}
 		}
@@ -835,6 +1093,32 @@ public final class PesLab6Project {
 				File dst = new File(runtimeDir, rel.replace('/', File.separatorChar));
 				Files.copy(src.toPath(), dst.toPath(), StandardCopyOption.REPLACE_EXISTING);
 				publishedCountryLogos.put(Integer.valueOf(c.uid), rel);
+			}
+		}
+		// Publish external team emblems into runtime/assets/teams/<id>/badge.png and GDB/PESLab6/emblems/<id>.png
+		File gdbEmblemsDir = findGdbPeslabEmblemsDir();
+		for (int i = 0; i < externalTeams.size(); i++) {
+			ExternalTeam t = externalTeams.get(i);
+			File src = resolveTeamLogoSource(t);
+			if (src == null || !src.isFile()) {
+				generateDefaultTeamLogo(t);
+				src = resolveTeamLogoSource(t);
+			}
+			if (src != null && src.isFile()) {
+				String rel = "assets/teams/" + t.id + "/badge.png";
+				File dst = new File(runtimeDir, rel.replace('/', File.separatorChar));
+				File dstParent = dst.getParentFile();
+				if (dstParent != null && !dstParent.exists()) {
+					dstParent.mkdirs();
+				}
+				Files.copy(src.toPath(), dst.toPath(), StandardCopyOption.REPLACE_EXISTING);
+				if (gdbEmblemsDir != null) {
+					if (!gdbEmblemsDir.exists()) {
+						gdbEmblemsDir.mkdirs();
+					}
+					Files.copy(src.toPath(), new File(gdbEmblemsDir, t.id + ".png").toPath(),
+							StandardCopyOption.REPLACE_EXISTING);
+				}
 			}
 		}
 
@@ -983,6 +1267,7 @@ public final class PesLab6Project {
 			for (int i = 0; i < externalTeams.size(); i++) {
 				ExternalTeam t = externalTeams.get(i);
 				Integer lIdx = leagueIdxByUid.get(Integer.valueOf(t.leagueUid));
+				int emblemKey = 0x2000 + (t.id - MIN_EXTERNAL_ID);
 				w.write("[team." + t.id + "]\r\n");
 				w.write("id=" + t.id + "\r\n");
 				w.write("name=" + t.name + "\r\n");
@@ -990,6 +1275,8 @@ public final class PesLab6Project {
 				w.write("league_uid=" + t.leagueUid + "\r\n");
 				w.write("league_index=" + (lIdx != null ? lIdx.intValue() : 0) + "\r\n");
 				w.write("order=" + t.order + "\r\n");
+				w.write(String.format("emblem_key=0x%04X\r\n", Integer.valueOf(emblemKey)));
+				w.write("image=" + t.id + ".png\r\n");
 				for (int s = 0; s < 32; s++) {
 					if (t.shirtNumber[s] >= 1 && t.shirtNumber[s] <= 99) {
 						w.write("shirt_" + s + "=" + t.shirtNumber[s] + "\r\n");
@@ -1160,7 +1447,7 @@ public final class PesLab6Project {
 		return sorted.size();
 	}
 
-	/** Copies and saves a PNG logo for a league into dataDir/assets/leagues/league_<uid>.png. */
+	/** Copies and saves a PNG logo for a league into dataDir/assets/leagues/<uid>/logo.png. */
 	public void assignLeagueLogo(League lg, File sourceImage) throws IOException {
 		if (lg == null || sourceImage == null || !sourceImage.isFile()) {
 			throw new IOException("Invalid image file.");
@@ -1169,14 +1456,56 @@ public final class PesLab6Project {
 		if (img == null) {
 			throw new IOException("Selected file is not a valid image.");
 		}
-		File dir = new File(dataDir, "assets" + File.separator + "leagues");
-		if (!dir.exists() && !dir.mkdirs()) {
+		String rel = "assets/leagues/" + lg.uid + "/logo.png";
+		File dst = new File(dataDir, rel.replace('/', File.separatorChar));
+		File dir = dst.getParentFile();
+		if (dir != null && !dir.exists() && !dir.mkdirs()) {
 			throw new IOException("Could not create directory: " + dir.getAbsolutePath());
 		}
-		String rel = "assets/leagues/league_" + lg.uid + ".png";
-		File dst = new File(dataDir, rel.replace('/', File.separatorChar));
 		ImageIO.write(img, "png", dst);
 		lg.logoRelative = rel;
+	}
+
+	private File resolveLeagueLogoSource(League lg) {
+		File f = resolveAssetFile(lg.logoRelative);
+		if (f != null && f.isFile()) {
+			return f;
+		}
+		File std = new File(dataDir, ("assets/leagues/" + lg.uid + "/logo.png").replace('/', File.separatorChar));
+		if (std.isFile()) {
+			return std;
+		}
+		File legacy = new File(dataDir, ("assets/leagues/league_" + lg.uid + ".png").replace('/', File.separatorChar));
+		if (legacy.isFile()) {
+			return legacy;
+		}
+		return null;
+	}
+
+	private File resolveTeamLogoSource(ExternalTeam t) {
+		File f = resolveAssetFile(t.logoRelative);
+		if (f != null && f.isFile()) {
+			return f;
+		}
+		File std = new File(dataDir, ("assets/teams/" + t.id + "/badge.png").replace('/', File.separatorChar));
+		if (std.isFile()) {
+			return std;
+		}
+		return null;
+	}
+
+	private File findGdbPeslabEmblemsDir() {
+		File gd = gameDir();
+		if (gd == null || !gd.isDirectory()) {
+			return null;
+		}
+		File[] ks = { new File(gd, "kitserver"), new File(gd, "Kitserver") };
+		for (int i = 0; i < ks.length; i++) {
+			if (ks[i].isDirectory()) {
+				return new File(ks[i], "GDB" + File.separator + "PESLab6" + File.separator + "emblems");
+			}
+		}
+		return null;
 	}
 
 	/** Copies and saves a PNG logo for a country into dataDir/assets/countries/country_<uid>.png. */
@@ -1284,6 +1613,9 @@ public final class PesLab6Project {
 				w.write("team." + i + ".shortName=" + nonNull(t.shortName, "") + "\r\n");
 				w.write("team." + i + ".leagueUid=" + t.leagueUid + "\r\n");
 				w.write("team." + i + ".order=" + t.order + "\r\n");
+				if (t.logoRelative != null && !t.logoRelative.isEmpty()) {
+					w.write("team." + i + ".logo=" + t.logoRelative + "\r\n");
+				}
 				StringBuilder rb = new StringBuilder();
 				StringBuilder sb = new StringBuilder();
 				for (int s = 0; s < 32; s++) {

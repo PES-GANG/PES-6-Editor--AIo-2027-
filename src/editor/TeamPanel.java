@@ -814,6 +814,15 @@ public class TeamPanel extends JPanel implements ActionListener,
 				return;
 			}
 			list.setSelectedIndex(row);
+			final Object rowObj = (row >= 0 && row < rows.size()) ? rows.get(row) : null;
+			if (rowObj instanceof ExtraTeamRow) {
+				showExtraTeamPopup((ExtraTeamRow) rowObj, e.getX(), e.getY());
+				return;
+			}
+			if (rowObj instanceof ExtraLeagueRow) {
+				showExtraLeaguePopup((ExtraLeagueRow) rowObj, e.getX(), e.getY());
+				return;
+			}
 			final int i = teamAt(row);
 			if (i < 0) {
 				final LeagueGroups.Group hg = groupAt(row);
@@ -896,6 +905,146 @@ public class TeamPanel extends JPanel implements ActionListener,
 			menu.add(imp);
 			menu.show(list, e.getX(), e.getY());
 		}
+	}
+
+	private void showExtraTeamPopup(final ExtraTeamRow et, int x, int y) {
+		javax.swing.JPopupMenu menu = new javax.swing.JPopupMenu();
+		if (et.extTeam != null) {
+			final String title = et.extTeam.name;
+			javax.swing.JMenuItem squad = new javax.swing.JMenuItem("Squad and tactics...");
+			squad.addActionListener(new ActionListener() {
+				public void actionPerformed(ActionEvent a) {
+					extraPan.openSquadDialogAction(et.project, et.league, et.extTeam);
+				}
+			});
+			javax.swing.JMenuItem swap = new javax.swing.JMenuItem("Swap slot with another club...");
+			swap.setEnabled(et.league != null && et.league.teamIds.size() >= 2);
+			swap.addActionListener(new ActionListener() {
+				public void actionPerformed(ActionEvent a) {
+					extraPan.swapOrderInExtraLeagueAction(et.project, et.league, et.teamId);
+				}
+			});
+			javax.swing.JMenuItem move = new javax.swing.JMenuItem("Move to another league...");
+			move.addActionListener(new ActionListener() {
+				public void actionPerformed(ActionEvent a) {
+					extraPan.moveExternalTeamToLeagueAction(et.project, et.league, et.extTeam);
+				}
+			});
+			javax.swing.JMenuItem emb = new javax.swing.JMenuItem("Change emblem PNG...");
+			emb.addActionListener(new ActionListener() {
+				public void actionPerformed(ActionEvent a) {
+					extraPan.changeExternalTeamEmblemAction(et.project, et.extTeam);
+				}
+			});
+			javax.swing.JMenuItem exp = new javax.swing.JMenuItem("Export team...");
+			exp.addActionListener(new ActionListener() {
+				public void actionPerformed(ActionEvent a) {
+					extraPan.exportPes6TeamAction(et.project, et.league, et.extTeam);
+				}
+			});
+			javax.swing.JMenuItem imp = new javax.swing.JMenuItem("Import team here (replaces " + title + ")...");
+			imp.addActionListener(new ActionListener() {
+				public void actionPerformed(ActionEvent a) {
+					extraPan.importPes6TeamAction(et.project, et.extTeam);
+				}
+			});
+			javax.swing.JMenuItem del = new javax.swing.JMenuItem("Delete team...");
+			del.addActionListener(new ActionListener() {
+				public void actionPerformed(ActionEvent a) {
+					extraPan.deleteExternalTeamAction(et.project, et.extTeam);
+				}
+			});
+			menu.add(squad);
+			menu.add(swap);
+			menu.add(move);
+			menu.add(emb);
+			menu.addSeparator();
+			menu.add(exp);
+			menu.add(imp);
+			menu.addSeparator();
+			menu.add(del);
+		} else {
+			final int clubIdx = et.teamId - PesLab6Project.MIN_NATIVE_CLUB_ID;
+			final boolean validClub = clubIdx >= 0 && clubIdx < Clubs.total;
+			final String title = validClub ? teamTitle(clubIdx) : ("Club " + et.teamId);
+			javax.swing.JMenuItem squad = new javax.swing.JMenuItem("Squad and tactics...");
+			squad.setEnabled(validClub && squadDia != null);
+			squad.addActionListener(new ActionListener() {
+				public void actionPerformed(ActionEvent a) {
+					openSquad(clubIdx);
+				}
+			});
+			javax.swing.JMenuItem swap = new javax.swing.JMenuItem("Swap slot in this extra league...");
+			swap.setEnabled(et.league != null && et.league.teamIds.size() >= 2);
+			swap.addActionListener(new ActionListener() {
+				public void actionPerformed(ActionEvent a) {
+					extraPan.swapOrderInExtraLeagueAction(et.project, et.league, et.teamId);
+				}
+			});
+			javax.swing.JMenuItem exp = new javax.swing.JMenuItem("Export team...");
+			exp.setEnabled(validClub);
+			exp.addActionListener(new ActionListener() {
+				public void actionPerformed(ActionEvent a) {
+					TeamTransfer.exportTeam(TeamPanel.this, of, clubIdx);
+				}
+			});
+			javax.swing.JMenuItem imp = new javax.swing.JMenuItem("Import team here (replaces " + title + ")...");
+			imp.setEnabled(validClub);
+			imp.addActionListener(new ActionListener() {
+				public void actionPerformed(ActionEvent a) {
+					importTeam(clubIdx);
+				}
+			});
+			javax.swing.JMenuItem rem = new javax.swing.JMenuItem("Remove from this extra league");
+			rem.addActionListener(new ActionListener() {
+				public void actionPerformed(ActionEvent a) {
+					extraPan.unassignNativeFromExtraLeagueAction(et.project, et.league, et.teamId);
+				}
+			});
+			menu.add(squad);
+			menu.add(swap);
+			menu.addSeparator();
+			menu.add(exp);
+			menu.add(imp);
+			menu.addSeparator();
+			menu.add(rem);
+		}
+		menu.show(list, x, y);
+	}
+
+	private void showExtraLeaguePopup(final ExtraLeagueRow el, int x, int y) {
+		javax.swing.JPopupMenu hm = new javax.swing.JPopupMenu();
+		javax.swing.JMenuItem add = new javax.swing.JMenuItem("+ Add new team here (22 Dummy players)...");
+		add.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent a) {
+				extraPan.addTeamToLeagueAction(el.project, el.league);
+			}
+		});
+		javax.swing.JMenuItem so = new javax.swing.JMenuItem("Sort the teams A-Z (in the game too)...");
+		so.setEnabled(el.league != null && el.league.teamIds.size() >= 2);
+		so.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent a) {
+				extraPan.sortExtraLeagueAction(el.project, el.league);
+			}
+		});
+		javax.swing.JMenuItem logo = new javax.swing.JMenuItem("Change league logo PNG...");
+		logo.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent a) {
+				extraPan.changeLeagueLogoAction(el.project, el.league);
+			}
+		});
+		javax.swing.JMenuItem del = new javax.swing.JMenuItem("Delete extra league...");
+		del.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent a) {
+				extraPan.deleteLeagueAction(el.project, el.league);
+			}
+		});
+		hm.add(add);
+		hm.add(so);
+		hm.add(logo);
+		hm.addSeparator();
+		hm.add(del);
+		hm.show(list, x, y);
 	}
 
 	private String dragTag() {
