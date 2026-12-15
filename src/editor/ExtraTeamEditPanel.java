@@ -626,6 +626,57 @@ final class ExtraTeamEditPanel extends JPanel {
 		}
 	}
 
+	/** Non-interactive: creates a new external team in lg and imports a .pes6team file into it. Does not publish. */
+	int importFileAsNewTeam(PesLab6Project proj, PesLab6Project.League lg, File pes6team) throws Exception {
+		PesLab6Project.ExternalTeam t = proj.createDefaultExternalTeam(lg, "Imported team", null);
+		try {
+			return proj.importPes6TeamIntoExternal(t, pes6team);
+		} catch (Exception ex) {
+			proj.deleteExternalTeam(t.id);
+			throw ex;
+		}
+	}
+
+	/** Saves, publishes and refreshes after importFileAsNewTeam calls. */
+	void finishExtraImport(PesLab6Project proj, String msg) {
+		saveAndRefresh(proj, msg);
+	}
+
+	/** Imports a .pes6team package as a NEW external team of an extra league. */
+	void importNewTeamIntoLeagueAction(PesLab6Project proj, PesLab6Project.League lg) {
+		if (proj == null || lg == null) {
+			return;
+		}
+		if (lg.teamIds.size() >= PesLab6Project.MAX_TEAMS_PER_LEAGUE) {
+			JOptionPane.showMessageDialog(owner, "League '" + lg.name + "' already has "
+					+ PesLab6Project.MAX_TEAMS_PER_LEAGUE + " teams.");
+			return;
+		}
+		JFileChooser ch = new JFileChooser(TeamTransfer.loadDirPref("lastDir.teamExport", "lastDir.of"));
+		ch.setDialogTitle("Import .pes6team as a new team in " + lg.name);
+		ch.setFileFilter(new FileNameExtensionFilter("PES 6 team (*.pes6team)", "pes6team"));
+		if (ch.showOpenDialog(owner) != JFileChooser.APPROVE_OPTION) {
+			return;
+		}
+		TeamTransfer.saveDirPref("lastDir.teamExport", ch.getSelectedFile().getParentFile());
+		try {
+			PesLab6Project.ExternalTeam t = proj.createDefaultExternalTeam(lg, "Imported team", null);
+			int count;
+			try {
+				count = proj.importPes6TeamIntoExternal(t, ch.getSelectedFile());
+			} catch (Exception ex) {
+				proj.deleteExternalTeam(t.id);
+				throw ex;
+			}
+			saveAndRefresh(proj, "Imported '" + t.name + "' (" + count + " players) into '" + lg.name + "' and published runtime.");
+			JOptionPane.showMessageDialog(owner, "Imported '" + t.name + "' (" + count + " players + emblem) as new team ID "
+					+ t.id + " in '" + lg.name + "'.", "Import Team", JOptionPane.INFORMATION_MESSAGE);
+		} catch (Exception ex) {
+			JOptionPane.showMessageDialog(owner, "Could not import .pes6team:\n" + ex.getMessage(),
+					"Import Team", JOptionPane.ERROR_MESSAGE);
+		}
+	}
+
 	/** Imports a .pes6league pack as new external teams (each with its players and emblem) into an extra league. */
 	void importLeaguePackAction(PesLab6Project proj, PesLab6Project.League lg) {
 		if (proj == null || lg == null) {

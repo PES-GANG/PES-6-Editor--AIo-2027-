@@ -1080,7 +1080,14 @@ public class TeamPanel extends JPanel implements ActionListener,
 				extraPan.exportLeaguePackAction(el.project, el.league);
 			}
 		});
+		javax.swing.JMenuItem impTeam = new javax.swing.JMenuItem("Import team (.pes6team) here as a new team...");
+		impTeam.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent a) {
+				extraPan.importNewTeamIntoLeagueAction(el.project, el.league);
+			}
+		});
 		hm.add(add);
+		hm.add(impTeam);
 		hm.add(impLg);
 		hm.add(expLg);
 		hm.add(so);
@@ -1725,6 +1732,29 @@ public class TeamPanel extends JPanel implements ActionListener,
 			squadDia.show(i, teamTitle(i));
 			tran.refresh();
 			refreshBadge();
+		}
+	}
+
+	/** Extra (PESLab6) leagues currently listed, for "import from source". */
+	java.util.List<ExtraLeagueRow> extraLeagueRows() {
+		java.util.List<ExtraLeagueRow> out = new java.util.ArrayList<ExtraLeagueRow>();
+		for (int i = 0; i < rows.size(); i++) {
+			if (rows.get(i) instanceof ExtraLeagueRow) {
+				out.add((ExtraLeagueRow) rows.get(i));
+			}
+		}
+		return out;
+	}
+
+	ExtraTeamEditPanel extraPanel() {
+		return extraPan;
+	}
+
+	void refreshAfterImport() {
+		refresh();
+		tran.refresh();
+		if (flagPan != null) {
+			flagPan.refresh();
 		}
 	}
 

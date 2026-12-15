@@ -368,36 +368,7 @@ public class Editor extends JFrame {
 		});
 		open2Item.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent o2) {
-				int returnVal = chooser.showOpenDialog(getContentPane());
-				if (returnVal == JFileChooser.APPROVE_OPTION
-						&& filter.accept(chooser.getSelectedFile())) {
-					if (chooser.getSelectedFile().isFile()
-							&& of2.readXPS(chooser.getSelectedFile())) {
-						Squads.fixAll(of2);
-						plImpDia.refresh();
-						flagImpDia.of2Open = true;
-						imageImpDia.refresh();
-						importPanel.refresh();
-						flagPanel.refresh();
-						teamPan.list.setToolTipText("Double click to import kit from OF2");
-						if (of.fileName != null) {
-							convertItem.setEnabled(true);
-						} else {
-							convertItem.setEnabled(false);
-						}
-
-					} else {
-						teamPan.list.setToolTipText(null);
-						plImpDia.of2Open = false;
-						flagImpDia.of2Open = false;
-						imageImpDia.of2Open = false;
-						flagPanel.refresh();
-						importPanel.refresh();
-
-						convertItem.setEnabled(false);
-						openFailMsg();
-					}
-				}
+				openSourceFile();
 			}
 		});
 		saveItem.addActionListener(new ActionListener() {
@@ -686,8 +657,15 @@ public class Editor extends JFrame {
 			}
 		});
 
+		JMenuItem selectItem = new JMenuItem("Select...");
+		selectItem.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				selectDialog();
+			}
+		});
 		menu.add(newWinItem);
 		menu.addSeparator();
+		menu.add(selectItem);
 		menu.add(openItem);
 		menu.add(saveItem);
 		menu.add(saveAsItem);
@@ -1106,6 +1084,92 @@ public class Editor extends JFrame {
 			t += "  -  game: " + g.getName();
 		}
 		return t;
+	}
+
+	/** Opens the second (source) Option File and asks for its game folder, so kits/faces/emblems can be imported from it. */
+	private boolean openSourceFile() {
+		chooser.setDialogTitle("Select the SOURCE Option File (to import teams and leagues from)");
+		int returnVal = chooser.showOpenDialog(getContentPane());
+		chooser.setDialogTitle(null);
+		if (returnVal == JFileChooser.APPROVE_OPTION && filter.accept(chooser.getSelectedFile())) {
+			if (chooser.getSelectedFile().isFile() && of2.readXPS(chooser.getSelectedFile())) {
+				Squads.fixAll(of2);
+				PatchConfig.get(of2).attach(chooser.getSelectedFile(), this);
+				PatchConfig.get(of2).showDialog(this, "Choose the game folder / executable (PES6.exe) of the SOURCE patch.\n"
+						+ "Kits, faces and emblems of its teams are read from there when you import them.");
+				plImpDia.refresh();
+				flagImpDia.of2Open = true;
+				imageImpDia.refresh();
+				importPanel.refresh();
+				flagPanel.refresh();
+				teamPan.list.setToolTipText("Double click to import kit from OF2");
+				convertItem.setEnabled(of.fileName != null);
+				return true;
+			}
+			teamPan.list.setToolTipText(null);
+			plImpDia.of2Open = false;
+			flagImpDia.of2Open = false;
+			imageImpDia.of2Open = false;
+			flagPanel.refresh();
+			importPanel.refresh();
+			convertItem.setEnabled(false);
+			openFailMsg();
+		}
+		return false;
+	}
+
+	/** File > Select...: change the active patch or choose the source patch to import from. */
+	private void selectDialog() {
+		final javax.swing.JDialog d = new javax.swing.JDialog(this, "Select", true);
+		javax.swing.JPanel p = new javax.swing.JPanel(new java.awt.GridLayout(0, 1, 6, 6));
+		p.setBorder(javax.swing.BorderFactory.createEmptyBorder(10, 10, 10, 10));
+		final javax.swing.JLabel active = new javax.swing.JLabel("Active patch: "
+				+ (currentFile != null ? currentFile.getPath() : "(none)"));
+		final javax.swing.JLabel source = new javax.swing.JLabel("Source patch: "
+				+ (of2.fileName != null ? of2.fileName : "(none)"));
+		javax.swing.JButton bActive = new javax.swing.JButton("Choose another Option File + game folder (active patch)...");
+		bActive.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				File before = currentFile;
+				openFile();
+				if (currentFile != null && currentFile != before) {
+					PatchConfig.get(of).showDialog(Editor.this, "Choose the game folder / executable (PES6.exe) for this Option File.");
+				}
+				active.setText("Active patch: " + (currentFile != null ? currentFile.getPath() : "(none)"));
+			}
+		});
+		javax.swing.JButton bSource = new javax.swing.JButton("Choose source Option File + game folder (to import from)...");
+		bSource.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				if (openSourceFile()) {
+					source.setText("Source patch: " + of2.fileName);
+				}
+			}
+		});
+		javax.swing.JButton bImport = new javax.swing.JButton("Import a league from the source patch (with kits)...");
+		bImport.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				if (SourceImport.show(Editor.this, of, of2, teamPan, flagChooser)) {
+					refreshAfterFix();
+				}
+			}
+		});
+		javax.swing.JButton bClose = new javax.swing.JButton("Close");
+		bClose.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				d.dispose();
+			}
+		});
+		p.add(active);
+		p.add(bActive);
+		p.add(source);
+		p.add(bSource);
+		p.add(bImport);
+		p.add(bClose);
+		d.setContentPane(p);
+		d.pack();
+		d.setLocationRelativeTo(this);
+		d.setVisible(true);
 	}
 
 	private void openFile() {
