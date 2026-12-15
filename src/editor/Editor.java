@@ -124,8 +124,8 @@ public class Editor extends JFrame {
 	private File settingsFile;
 
 	static final String VERSION = readVersion();
-	/** PESLab6 integration is switched off for now (extra leagues are not shown by the game). */
-	static final boolean PESLAB6_ENABLED = false;
+	/** PESLab6 integration switch (set to false to hide the tab, the Play item and the extra leagues). */
+	static final boolean PESLAB6_ENABLED = true;
 
 	/** Version written by the build (file VERSION of the project), or "dev". */
 	private static String readVersion() {

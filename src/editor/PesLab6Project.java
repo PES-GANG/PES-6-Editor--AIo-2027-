@@ -1680,6 +1680,7 @@ public final class PesLab6Project {
 		}
 		writeRuntimeTeamLeagueRegistry(new File(runtimeDir, "team_league_registry.ini"), of);
 		writeRuntimeTeamAssignments(new File(runtimeDir, "PESLab6_TeamAssignments.txt"));
+		PesLab6League32.annotateDirectory(runtimeDir);
 
 		File gd = gameDir();
 		if (gd != null) {
@@ -1705,6 +1706,16 @@ public final class PesLab6Project {
 			w.write("format=" + FORMAT_RUNTIME_LEAGUES + "\r\n");
 			w.write("league_count=" + count + "\r\n");
 			w.write("league_page_count=" + pages + "\r\n");
+			for (int pg = 0; pg < pages; pg++) {
+				StringBuilder uids = new StringBuilder();
+				for (int i = pg * 8; i < Math.min(count, pg * 8 + 8); i++) {
+					if (uids.length() > 0) {
+						uids.append(',');
+					}
+					uids.append(leagues.get(i).uid);
+				}
+				w.write("league_page_" + (pg + 1) + "_uids=" + uids + "\r\n");
+			}
 			w.write("physical_slots=8\r\n");
 			w.write("max_logical_leagues=" + MAX_LEAGUES + "\r\n");
 			w.write("max_teams_per_league=" + MAX_TEAMS_PER_LEAGUE + "\r\n");
@@ -1762,6 +1773,9 @@ public final class PesLab6Project {
 				w.write("external_ids=" + joinInts(extIds) + "\r\n");
 				w.write("team_page_1=" + joinInts(page1) + "\r\n");
 				w.write("team_page_2=" + joinInts(page2) + "\r\n");
+				w.write("league_mode=0\r\n");
+				w.write("total_count=" + lg.teamIds.size() + "\r\n");
+				w.write("team_page_count=" + (page2.isEmpty() ? 1 : 2) + "\r\n");
 				w.write("\r\n");
 			}
 		} finally {
