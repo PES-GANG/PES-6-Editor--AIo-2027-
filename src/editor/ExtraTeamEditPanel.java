@@ -626,6 +626,131 @@ final class ExtraTeamEditPanel extends JPanel {
 		}
 	}
 
+	/** Imports a .pes6league pack as new external teams (each with its players and emblem) into an extra league. */
+	void importLeaguePackAction(PesLab6Project proj, PesLab6Project.League lg) {
+		if (proj == null || lg == null) {
+			return;
+		}
+		JFileChooser ch = new JFileChooser(TeamTransfer.loadDirPref("lastDir.teamExport", "lastDir.of"));
+		ch.setDialogTitle("Import league pack (.pes6league) into " + lg.name);
+		ch.setFileFilter(new FileNameExtensionFilter("PES 6 League Pack (*.pes6league)", "pes6league"));
+		if (ch.showOpenDialog(owner) != JFileChooser.APPROVE_OPTION) {
+			return;
+		}
+		File pack = ch.getSelectedFile();
+		TeamTransfer.saveDirPref("lastDir.teamExport", pack.getParentFile());
+		try {
+			java.util.Properties meta = LeaguePackIO.readLeagueMeta(pack);
+			if (!"PES6.LeaguePack.v1".equals(meta.getProperty("format", ""))) {
+				throw new Exception("Unsupported league pack format: " + meta.getProperty("format", "(none)"));
+			}
+			int count = Integer.parseInt(meta.getProperty("club.count", "0"));
+			int room = PesLab6Project.MAX_TEAMS_PER_LEAGUE - lg.teamIds.size();
+			int todo = Math.min(count, room);
+			if (todo <= 0) {
+				throw new Exception("League '" + lg.name + "' is full (" + PesLab6Project.MAX_TEAMS_PER_LEAGUE + " teams).");
+			}
+			if (JOptionPane.showConfirmDialog(owner,
+					"Import " + todo + " of " + count + " team(s) from '" + meta.getProperty("league.name", pack.getName())
+							+ "' as NEW external teams in '" + lg.name + "'?\nExisting teams are kept.",
+					"Import League Pack", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) {
+				return;
+			}
+			int done = 0;
+			int players = 0;
+			for (int i = 0; i < count && done < todo; i++) {
+				String entry = meta.getProperty("club." + i + ".file");
+				if (entry == null) {
+					continue;
+				}
+				File tmp = LeaguePackIO.extractZipEntry(pack, entry);
+				if (tmp == null) {
+					continue;
+				}
+				try {
+					PesLab6Project.ExternalTeam t = proj.createDefaultExternalTeam(lg,
+							meta.getProperty("club." + i + ".name", "Team " + (i + 1)), null);
+					players += proj.importPes6TeamIntoExternal(t, tmp);
+					done++;
+				} finally {
+					tmp.delete();
+				}
+			}
+			saveAndRefresh(proj, "Imported " + done + " team(s) into '" + lg.name + "' and published runtime.");
+			JOptionPane.showMessageDialog(owner, "Imported " + done + " of " + count + " team(s) (" + players
+					+ " players) into '" + lg.name + "'.", "Import League Pack", JOptionPane.INFORMATION_MESSAGE);
+		} catch (Exception ex) {
+			JOptionPane.showMessageDialog(owner, "Could not import league pack:\n" + ex.getMessage(),
+					"Import League Pack", JOptionPane.ERROR_MESSAGE);
+		}
+	}
+
+	/** Exports every team of an extra league (external and native) as a .pes6league pack. */
+	void exportLeaguePackAction(PesLab6Project proj, PesLab6Project.League lg) {
+		if (proj == null || lg == null || lg.teamIds.isEmpty()) {
+			return;
+		}
+		JFileChooser ch = new JFileChooser(TeamTransfer.loadDirPref("lastDir.teamExport", "lastDir.of"));
+		ch.setDialogTitle("Export league pack: " + lg.name);
+		ch.setFileFilter(new FileNameExtensionFilter("PES 6 League Pack (*.pes6league)", "pes6league"));
+		ch.setSelectedFile(new File(ch.getCurrentDirectory(), TeamTransfer.ascii(lg.name) + ".pes6league"));
+		if (ch.showSaveDialog(owner) != JFileChooser.APPROVE_OPTION) {
+			return;
+		}
+		File out = ch.getSelectedFile();
+		if (!out.getName().toLowerCase().endsWith(".pes6league")) {
+			out = new File(out.getParentFile(), out.getName() + ".pes6league");
+		}
+		TeamTransfer.saveDirPref("lastDir.teamExport", out.getParentFile());
+		try {
+			java.util.Properties meta = new java.util.Properties();
+			meta.setProperty("format", "PES6.LeaguePack.v1");
+			meta.setProperty("league.name", lg.name);
+			java.util.zip.ZipOutputStream zos = new java.util.zip.ZipOutputStream(new java.io.FileOutputStream(out));
+			int n = 0;
+			try {
+				for (int k = 0; k < lg.teamIds.size(); k++) {
+					int tid = lg.teamIds.get(k).intValue();
+					PesLab6Project.ExternalTeam ext = proj.findExternalTeamById(tid);
+					String name = proj.resolveTeamName(of, tid, ext);
+					File tmp = File.createTempFile("pes6team_", ".pes6team");
+					try {
+						if (ext != null) {
+							proj.exportExternalTeamAsPes6Team(ext, lg, tmp);
+						} else if (tid >= PesLab6Project.MIN_NATIVE_CLUB_ID && tid <= PesLab6Project.MAX_NATIVE_CLUB_ID) {
+							TeamTransfer.export(of, tid - PesLab6Project.MIN_NATIVE_CLUB_ID, tmp);
+						} else {
+							continue;
+						}
+						String entry = String.format("clubs/%02d_%s.pes6team", Integer.valueOf(n),
+								name.replaceAll("[^A-Za-z0-9_-]+", "_"));
+						meta.setProperty("club." + n + ".name", name);
+						meta.setProperty("club." + n + ".file", entry);
+						zos.putNextEntry(new java.util.zip.ZipEntry(entry));
+						LeaguePackIO.copyFileToStream(tmp, zos);
+						zos.closeEntry();
+						n++;
+					} finally {
+						tmp.delete();
+					}
+				}
+				meta.setProperty("club.count", String.valueOf(n));
+				zos.putNextEntry(new java.util.zip.ZipEntry("league.properties"));
+				java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
+				meta.store(baos, "PES 6 Editor AIo League Pack");
+				zos.write(baos.toByteArray());
+				zos.closeEntry();
+			} finally {
+				zos.close();
+			}
+			JOptionPane.showMessageDialog(owner, "Exported " + n + " team(s) to:\n" + out.getAbsolutePath(),
+					"Export League Pack", JOptionPane.INFORMATION_MESSAGE);
+		} catch (Exception ex) {
+			JOptionPane.showMessageDialog(owner, "Could not export league pack:\n" + ex.getMessage(),
+					"Export League Pack", JOptionPane.ERROR_MESSAGE);
+		}
+	}
+
 	void sortExtraLeagueAction(final PesLab6Project proj, PesLab6Project.League lg) {
 		if (proj == null || lg == null || lg.teamIds.size() < 2) {
 			return;

@@ -2,6 +2,9 @@
 
 Every new jar adds 0.0.1 to the version (e.g. 0.0.1, 0.0.2, 0.0.3 ...).
 
+## 0.0.57 AIo (2026-12-15)
+- **Import / export league packs (`.pes6league`) on extra leagues (`ExtraTeamEditPanel`, `TeamPanel`, `LeaguePackIO`)**: right-click an extra league in the `Team` tab for **Import league pack (.pes6league) here...** (adds every club of the pack as a new external team 296+ with its players, shirt numbers and emblem, up to the 40-team limit; existing teams are kept) and **Export this league as pack (.pes6league)...** (native and external teams, same pack format as the native-league export, so packs can be moved between native and extra leagues).
+
 ## 0.0.56 AIo (2026-12-15)
 - **Vanilla emblem packs in afs2fs are now offered for repair as soon as an Option File is opened (`Editor`, `Fixes`, `GameEmblems`)**: an unmodified Konami 2006 `kitserver/dat/0_text.afs/unnamed_535.flg` / `unnamed_536.flg` (often copied by PESLab6 BETA 1) overrides the patch's own club emblems in game, so teams show the old emblems. Previously this was only found in Fixes (beta) or on Save & Publish. Now a dialog offers to move them to `.bak-<date>` right away (nothing is changed without confirming). Detection also works when the patch's `0_text.afs` entry is stored in a layout the Editor cannot decode, as long as it differs from the vanilla pack.
 
