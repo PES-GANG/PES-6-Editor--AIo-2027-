@@ -2,6 +2,9 @@
 
 Every new jar adds 0.0.1 to the version (e.g. 0.0.1, 0.0.2, 0.0.3 ...).
 
+## 0.0.55 AIo (2026-12-15)
+- **Fixed patch emblems/licences being renamed to `.bak` on `Save & Publish` (`PesLab6Project.findShadowingVanillaEmblems`)**: the check for a vanilla 2006 `unnamed_535.flg` / `unnamed_536.flg` compared only the file size (94,400 B / 201,216 B). A patch's own edited emblem containers keep exactly that size, so they were flagged as vanilla and renamed, bringing back the original emblems. It now requires the SHA-256 of the unmodified Konami pack (`GameEmblems.isVanillaKonamiPack`), like Fixes (beta).
+
 ## 0.0.54 AIo (2026-12-15)
 - **Automatic league logo migration & auto-publish on Option File load and `Play with new exe` (`PesLab6Project`, `ExtraLeaguesPanel`)**:
   - Loading an Option File whose `.peslab6` project still references legacy `assets/leagues/league_<uid>.png` (in `PESLab6_Data/` or `runtime/`) or is missing `runtime/assets/leagues/<uid>/logo.png` now automatically repairs, migrates (or generates a default shield logo if none exists), and re-publishes `runtime/` immediately on load.
