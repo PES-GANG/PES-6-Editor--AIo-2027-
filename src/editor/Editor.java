@@ -1268,7 +1268,35 @@ public class Editor extends JFrame {
 		return dir;
 	}
 
+	/** Starts the editor again with a bigger heap when it began with a small one (big league packs). */
+	private static boolean relaunchWithMoreMemory(String[] args) {
+		try {
+			if (Runtime.getRuntime().maxMemory() >= 1500L * 1024 * 1024 || args.length > 0
+					|| !"64".equals(System.getProperty("sun.arch.data.model"))
+					|| System.getProperty("pes6.relaunched") != null) {
+				return false;
+			}
+			File jar = AdminRestart.jar();
+			if (jar == null) {
+				return false;
+			}
+			File java = new File(System.getProperty("java.home"), "bin" + File.separator
+					+ (AdminRestart.windows() ? "javaw.exe" : "java"));
+			if (!java.isFile()) {
+				return false;
+			}
+			new ProcessBuilder(java.getAbsolutePath(), "-Xmx3g", "-Dpes6.relaunched=1", "-jar", jar.getAbsolutePath())
+					.directory(new File(System.getProperty("user.dir"))).start();
+			return true;
+		} catch (Exception e) {
+			return false;
+		}
+	}
+
 	public static void main(String[] args) throws IOException {
+		if (relaunchWithMoreMemory(args)) {
+			return;
+		}
 		javax.swing.SwingUtilities.invokeLater(new Runnable() {
             public void run() {
             	PESUtils.systemUI();

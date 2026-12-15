@@ -2,6 +2,10 @@
 
 Every new jar adds 0.0.1 to the version (e.g. 0.0.1, 0.0.2, 0.0.3 ...).
 
+## 0.0.62 AIo (2026-12-15)
+- **Kits of created teams (296+) now travel with the team (`PesLab6Project`)**: exporting a created team (and a created league as `.pes6league`) includes its `GDB\\uni` kit folder (found through `uni\\map.txt`). Importing a team or league pack into a created team/league copies the kits to `GDB\\uni\\PESLab6\\<id> <name>` and writes `<id>,"<folder>"` in `uni\\map.txt` (backup `map.txt.bak-<stamp>`). Before, kits were dropped.
+- **Big league packs (hundreds of MB)**: `.pes6league` entries are now read with random access (`ZipFile`) instead of scanning the whole pack from the start for every club. The editor also restarts itself once with `-Xmx3g` when it started with less than 1.5 GB of heap (64-bit Java only), so packs with many kits, faces and boots no longer run out of memory.
+
 ## 0.0.61 AIo (2026-12-15)
 - **File > Select... window (`Editor`, new `SourceImport`)**: one place to (1) choose another Option File + its game folder as the active patch (the game folder is always asked), (2) choose a **source** Option File + its game folder, and (3) **import a league from the source patch**: its clubs are exported from the source (kits, faces and emblems are read from the source's own game folder) and imported either over the clubs of a native league (in order, with Undo in Tools > Teams & Leagues) or as new teams of a created league. **File > Open OF2...** now also asks for the source's game folder.
 

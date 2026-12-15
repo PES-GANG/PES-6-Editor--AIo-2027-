@@ -315,7 +315,7 @@ public final class TeamTransfer {
 		return true;
 	}
 
-	private static int addTree(Map<String, byte[]> files, String prefix, File dir, String rel)
+	static int addTree(Map<String, byte[]> files, String prefix, File dir, String rel)
 			throws IOException {
 		int n = 0;
 		File[] list = dir.listFiles();

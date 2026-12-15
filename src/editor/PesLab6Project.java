@@ -652,6 +652,53 @@ public final class PesLab6Project {
 		}
 	}
 
+	/** GDB of the active patch, used to export/import the kits of external teams (may be null). */
+	private GdbAssets kitGdb;
+
+	void useGdb(GdbAssets g) {
+		kitGdb = g;
+	}
+
+	/** Copies the gdb/uni/ entries of a .pes6team into GDB\\uni\\PESLab6\\<id> <name> and maps the team id to it. */
+	private int importKitFolder(ExternalTeam t, java.util.zip.ZipFile zf) throws IOException {
+		if (kitGdb == null || !kitGdb.ok()) {
+			return 0;
+		}
+		File uni = kitGdb.categoryDir("uni");
+		if (uni == null) {
+			uni = new File(kitGdb.dir(), "uni");
+		}
+		String dest = "PESLab6\\" + t.id + " " + TeamTransfer.ascii(t.name).replaceAll("[^A-Za-z0-9 _-]+", "_").trim();
+		File dir = new File(uni, dest.replace('\\', File.separatorChar));
+		int n = 0;
+		java.util.Enumeration<? extends java.util.zip.ZipEntry> en = zf.entries();
+		while (en.hasMoreElements()) {
+			java.util.zip.ZipEntry e = en.nextElement();
+			String name = e.getName();
+			if (e.isDirectory() || !name.startsWith("gdb/uni/") || name.contains("..")) {
+				continue;
+			}
+			File out = new File(dir, name.substring("gdb/uni/".length()).replace('/', File.separatorChar));
+			out.getParentFile().mkdirs();
+			java.io.InputStream in = zf.getInputStream(e);
+			try {
+				Files.copy(in, out.toPath(), StandardCopyOption.REPLACE_EXISTING);
+			} finally {
+				in.close();
+			}
+			n++;
+		}
+		if (n > 0) {
+			String stamp = new java.text.SimpleDateFormat("yyyyMMdd-HHmmss").format(new java.util.Date());
+			List<String> add = new ArrayList<String>();
+			add.add(t.id + ",\"" + dest + "\"");
+			TeamTransfer.editMap(kitGdb, "uni", new HashSet<Integer>(Arrays.asList(Integer.valueOf(t.id))), t.id, add,
+					stamp);
+			kitGdb.invalidate();
+		}
+		return n;
+	}
+
 	/** Imports a .pes6team package (name, shortName, emblem.png, 124-byte players & shirt numbers) into an ExternalTeam. */
 	public int importPes6TeamIntoExternal(ExternalTeam t, File zipFile) throws IOException {
 		if (t == null || zipFile == null || !zipFile.isFile()) {
@@ -729,6 +776,11 @@ public final class PesLab6Project {
 					ein.close();
 				}
 			}
+			try {
+				importKitFolder(t, zf);
+			} catch (IOException ex) {
+				// kits are optional: the team itself was imported
+			}
 			return importedPlayers;
 		} finally {
 			zf.close();
@@ -776,6 +828,20 @@ public final class PesLab6Project {
 			File logo = resolveAssetFile(t.logoRelative);
 			if (logo != null && logo.isFile()) {
 				putZipEntry(zos, "emblem.png", Files.readAllBytes(logo.toPath()));
+			}
+
+			if (kitGdb != null && kitGdb.ok()) {
+				String rel = kitGdb.mapped("uni", t.id);
+				File kdir = rel == null ? null : kitGdb.resolve("uni", rel);
+				if (kdir != null && kdir.isDirectory()) {
+					Map<String, byte[]> kf = new LinkedHashMap<String, byte[]>();
+					int kn = TeamTransfer.addTree(kf, "gdb/uni/", kdir, "");
+					for (Map.Entry<String, byte[]> ke : kf.entrySet()) {
+						putZipEntry(zos, ke.getKey(), ke.getValue());
+					}
+					p.setProperty("kit.folder", TeamTransfer.clean(rel));
+					p.setProperty("kit.files", String.valueOf(kn));
+				}
 			}
 
 			java.io.ByteArrayOutputStream pb = new java.io.ByteArrayOutputStream();
