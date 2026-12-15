@@ -110,6 +110,93 @@ final class LeaguePackIO {
 		}
 	}
 
+	/** Exports the given club indices (the clubs under one league header) as a .pes6league pack. */
+	static void exportClubsDialog(Component parent, OptionFile of, String leagueName, List<Integer> clubs) {
+		if (of == null || of.fileName == null || clubs == null || clubs.isEmpty()) {
+			JOptionPane.showMessageDialog(parent, "This league has no clubs to export.");
+			return;
+		}
+		JFileChooser fc = new JFileChooser(TeamTransfer.loadDirPref("lastDir.teamExport", "lastDir.of"));
+		fc.setFileFilter(new FileNameExtensionFilter("PES 6 League Pack (*.pes6league)", "pes6league"));
+		fc.setSelectedFile(new File(fc.getCurrentDirectory(), leagueName.replaceAll("[^A-Za-z0-9_-]+", "_") + ".pes6league"));
+		if (fc.showSaveDialog(parent) != JFileChooser.APPROVE_OPTION) {
+			return;
+		}
+		File out = fc.getSelectedFile();
+		if (!out.getName().toLowerCase().endsWith(".pes6league")) {
+			out = new File(out.getParentFile(), out.getName() + ".pes6league");
+		}
+		TeamTransfer.saveDirPref("lastDir.teamExport", out.getParentFile());
+		try {
+			int n = exportLeagueZip(of, leagueName, clubs, out);
+			JOptionPane.showMessageDialog(parent, "Exported " + n + " club(s) to:\n" + out.getAbsolutePath(),
+					"Export League Pack", JOptionPane.INFORMATION_MESSAGE);
+		} catch (IOException ex) {
+			JOptionPane.showMessageDialog(parent, "Export failed: " + ex.getMessage(),
+					"Export League Pack", JOptionPane.ERROR_MESSAGE);
+		}
+	}
+
+	/** Imports a .pes6league pack over the given club indices (the clubs under one league header), in order. */
+	static boolean importIntoClubsDialog(Component parent, OptionFile of, EmblemChooserDialog chooser,
+			String leagueName, List<Integer> targetClubs) {
+		if (of == null || of.fileName == null || targetClubs == null || targetClubs.isEmpty()) {
+			JOptionPane.showMessageDialog(parent, "This league has no clubs to import over.");
+			return false;
+		}
+		JFileChooser fc = new JFileChooser(TeamTransfer.loadDirPref("lastDir.teamExport", "lastDir.of"));
+		fc.setFileFilter(new FileNameExtensionFilter("PES 6 League Pack (*.pes6league)", "pes6league"));
+		if (fc.showOpenDialog(parent) != JFileChooser.APPROVE_OPTION) {
+			return false;
+		}
+		File packFile = fc.getSelectedFile();
+		TeamTransfer.saveDirPref("lastDir.teamExport", packFile.getParentFile());
+		try {
+			Properties meta = readLeagueMeta(packFile);
+			if (!"PES6.LeaguePack.v1".equals(meta.getProperty("format", ""))) {
+				JOptionPane.showMessageDialog(parent, "Unsupported league pack format: " + meta.getProperty("format", "(none)"),
+						"Import League Pack", JOptionPane.ERROR_MESSAGE);
+				return false;
+			}
+			int count = Integer.parseInt(meta.getProperty("club.count", "0"));
+			int limit = Math.min(count, targetClubs.size());
+			if (JOptionPane.showConfirmDialog(parent,
+					"Import " + limit + " of " + count + " club(s) from '" + meta.getProperty("league.name", packFile.getName())
+							+ "' over the first " + limit + " club(s) of '" + leagueName + "' (they are REPLACED)?\n"
+							+ "Use Tools > Teams & Leagues > Undo last League Pack import if needed.",
+					"Import League Pack", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.OK_OPTION) {
+				return false;
+			}
+			undoSnapshot = new byte[of.data.length];
+			System.arraycopy(of.data, 0, undoSnapshot, 0, of.data.length);
+			undoLabel = meta.getProperty("league.name", packFile.getName()) + " -> " + leagueName;
+			int imported = 0;
+			for (int i = 0; i < limit; i++) {
+				String entryFile = meta.getProperty("club." + i + ".file");
+				if (entryFile == null) {
+					continue;
+				}
+				File tmp = extractZipEntry(packFile, entryFile);
+				if (tmp == null) {
+					continue;
+				}
+				try {
+					TeamTransfer.importFromFile(of, targetClubs.get(i).intValue(), tmp, chooser);
+					imported++;
+				} finally {
+					tmp.delete();
+				}
+			}
+			JOptionPane.showMessageDialog(parent, "Imported " + imported + " of " + count + " club(s) into " + leagueName + ".",
+					"Import League Pack", JOptionPane.INFORMATION_MESSAGE);
+			return imported > 0;
+		} catch (Exception ex) {
+			JOptionPane.showMessageDialog(parent, "Import failed: " + ex.getMessage(),
+					"Import League Pack", JOptionPane.ERROR_MESSAGE);
+			return false;
+		}
+	}
+
 	static int exportLeagueZip(OptionFile of, String leagueName, List<Integer> clubs, File out) throws IOException {
 		Properties meta = new Properties();
 		meta.setProperty("format", "PES6.LeaguePack.v1");
