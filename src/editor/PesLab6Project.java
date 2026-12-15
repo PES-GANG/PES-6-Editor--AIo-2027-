@@ -1815,6 +1815,35 @@ public final class PesLab6Project {
 		}
 	}
 
+	/**
+	 * PESLab6's own editor only publishes teams whose short name is exactly three letters or digits
+	 * ({@code [A-Za-z0-9]{3}}); keep the runtime files within that contract.
+	 */
+	static String runtimeShort(ExternalTeam t) {
+		StringBuilder sb = new StringBuilder();
+		String src = nonNull(t.shortName, "");
+		for (int i = 0; i < src.length() && sb.length() < 3; i++) {
+			char c = Character.toUpperCase(src.charAt(i));
+			if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) {
+				sb.append(c);
+			}
+		}
+		if (sb.length() < 3) {
+			String nm = nonNull(t.name, "");
+			for (int i = 0; i < nm.length() && sb.length() < 3; i++) {
+				String d = java.text.Normalizer.normalize(String.valueOf(nm.charAt(i)), java.text.Normalizer.Form.NFD);
+				char c = d.isEmpty() ? ' ' : Character.toUpperCase(d.charAt(0));
+				if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) {
+					sb.append(c);
+				}
+			}
+		}
+		while (sb.length() < 3) {
+			sb.append('X');
+		}
+		return sb.toString();
+	}
+
 	private void writeRuntimeRegistry(File f, int extPlayerCount) throws IOException {
 		Map<Integer, Integer> leagueIdxByUid = new HashMap<Integer, Integer>();
 		for (int i = 0; i < leagues.size(); i++) {
@@ -1842,7 +1871,7 @@ public final class PesLab6Project {
 				w.write("[team." + t.id + "]\r\n");
 				w.write("id=" + t.id + "\r\n");
 				w.write("name=" + t.name + "\r\n");
-				w.write("short_name=" + nonNull(t.shortName, "") + "\r\n");
+				w.write("short_name=" + runtimeShort(t) + "\r\n");
 				w.write("league_uid=" + t.leagueUid + "\r\n");
 				w.write("league_index=" + (lIdx != null ? lIdx.intValue() : 0) + "\r\n");
 				w.write("order=" + t.order + "\r\n");
@@ -1881,7 +1910,7 @@ public final class PesLab6Project {
 				int emblemKey = 0x2000 + (t.id - MIN_EXTERNAL_ID);
 				w.write("[team." + t.id + "]\r\n");
 				w.write("name=" + t.name + "\r\n");
-				w.write("short_name=" + nonNull(t.shortName, "") + "\r\n");
+				w.write("short_name=" + runtimeShort(t) + "\r\n");
 				w.write("league_uid=" + t.leagueUid + "\r\n");
 				w.write("league_index=" + idx + "\r\n");
 				w.write("logical_league_index=" + idx + "\r\n");
