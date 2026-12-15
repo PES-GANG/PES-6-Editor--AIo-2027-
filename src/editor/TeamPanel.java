@@ -1735,6 +1735,29 @@ public class TeamPanel extends JPanel implements ActionListener,
 		}
 	}
 
+	/** Extra (PESLab6) leagues currently listed, for "import from source". */
+	java.util.List<ExtraLeagueRow> extraLeagueRows() {
+		java.util.List<ExtraLeagueRow> out = new java.util.ArrayList<ExtraLeagueRow>();
+		for (int i = 0; i < rows.size(); i++) {
+			if (rows.get(i) instanceof ExtraLeagueRow) {
+				out.add((ExtraLeagueRow) rows.get(i));
+			}
+		}
+		return out;
+	}
+
+	ExtraTeamEditPanel extraPanel() {
+		return extraPan;
+	}
+
+	void refreshAfterImport() {
+		refresh();
+		tran.refresh();
+		if (flagPan != null) {
+			flagPan.refresh();
+		}
+	}
+
 	/** Imports a team package into list position i (then refreshes everything). */
 	void importTeam(int i) {
 		if (TeamTransfer.importTeam(this, of, i, flagChooser)) {

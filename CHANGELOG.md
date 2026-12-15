@@ -2,6 +2,9 @@
 
 Every new jar adds 0.0.1 to the version (e.g. 0.0.1, 0.0.2, 0.0.3 ...).
 
+## 0.0.61 AIo (2026-12-15)
+- **File > Select... window (`Editor`, new `SourceImport`)**: one place to (1) choose another Option File + its game folder as the active patch (the game folder is always asked), (2) choose a **source** Option File + its game folder, and (3) **import a league from the source patch**: its clubs are exported from the source (kits, faces and emblems are read from the source's own game folder) and imported either over the clubs of a native league (in order, with Undo in Tools > Teams & Leagues) or as new teams of a created league. **File > Open OF2...** now also asks for the source's game folder.
+
 ## 0.0.60 AIo (2026-12-15)
 - **Import a single team (`.pes6team`) as a NEW team of an extra league (`ExtraTeamEditPanel`, `TeamPanel`)**: right-click an extra league's blue header > **Import team (.pes6team) here as a new team...** creates a new external team (296+) in that league with the package's name, players, shirt numbers and emblem (up to 40 teams per league). Before, `.pes6team` could only replace an existing created team.
 

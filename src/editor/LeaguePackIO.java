@@ -30,6 +30,11 @@ final class LeaguePackIO {
 	private LeaguePackIO() {
 	}
 
+	static void setUndo(byte[] snapshot, String label) {
+		undoSnapshot = snapshot;
+		undoLabel = label;
+	}
+
 	static boolean canUndo() {
 		return undoSnapshot != null;
 	}
