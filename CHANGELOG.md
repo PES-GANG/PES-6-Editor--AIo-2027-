@@ -2,6 +2,9 @@
 
 Every new jar adds 0.0.1 to the version (e.g. 0.0.1, 0.0.2, 0.0.3 ...).
 
+## 0.0.60 AIo (2026-12-15)
+- **Import a single team (`.pes6team`) as a NEW team of an extra league (`ExtraTeamEditPanel`, `TeamPanel`)**: right-click an extra league's blue header > **Import team (.pes6team) here as a new team...** creates a new external team (296+) in that league with the package's name, players, shirt numbers and emblem (up to 40 teams per league). Before, `.pes6team` could only replace an existing created team.
+
 ## 0.0.59 AIo (2026-12-15)
 - **Import / export league pack on the blue league header of the `Team` tab (`TeamPanel`, `LeaguePackIO`)**: right-click any league header (native leagues as well, not only extra ones) for **Import league pack (.pes6league) here...** (replaces that league's clubs in order, with Undo in Tools > Teams & Leagues) and **Export this league as pack (.pes6league)...**. Both use the clubs under that header, so no league picker is needed.
 

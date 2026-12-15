@@ -1080,7 +1080,14 @@ public class TeamPanel extends JPanel implements ActionListener,
 				extraPan.exportLeaguePackAction(el.project, el.league);
 			}
 		});
+		javax.swing.JMenuItem impTeam = new javax.swing.JMenuItem("Import team (.pes6team) here as a new team...");
+		impTeam.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent a) {
+				extraPan.importNewTeamIntoLeagueAction(el.project, el.league);
+			}
+		});
 		hm.add(add);
+		hm.add(impTeam);
 		hm.add(impLg);
 		hm.add(expLg);
 		hm.add(so);
