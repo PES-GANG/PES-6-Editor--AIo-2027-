@@ -994,6 +994,21 @@ public final class PesLab6Project {
 	static final int VIRTUAL_DELTA = 0x80B8 - 5000;
 
 	/**
+	 * Virtual id of a created player: PlayerStore slot + 0x80B8, where the slot is the persistent id minus 5000
+	 * (and minus the 391 ids 6000..6390 that belong to another bank). Confirmed for 5000..5999 from the fserv log;
+	 * ids 6391+ follow the same contiguous-slot rule (not yet seen in a log). Returns -1 outside the domain.
+	 */
+	static int virtualId(int pid) {
+		if (pid >= 5000 && pid <= 5999) {
+			return pid + VIRTUAL_DELTA;
+		}
+		if (pid >= 6391 && pid <= 37327) {
+			return pid - 5000 - 391 + 0x80B8;
+		}
+		return -1;
+	}
+
+	/**
 	 * fserv, skins and bserv look players up by the id the game sees, which for a created player is its virtual id
 	 * (log: "addr ... -> player 33171" for persistent id 5219), so map.txt lines keyed by 5000+ never match.
 	 * Copies every faces/hair/boots/skins line of a created player (5000..5999) to its virtual id.
@@ -1010,14 +1025,14 @@ public final class PesLab6Project {
 			List<String> add = new ArrayList<String>();
 			for (int i = 0; i < externalPlayers.size(); i++) {
 				int pid = externalPlayers.get(i).id;
-				if (pid < 5000 || pid > 5999) {
+				int vid = virtualId(pid);
+				if (vid < 0) {
 					continue;
 				}
 				String rel = kitGdb.mapped(cat, pid);
 				if (rel == null) {
 					continue;
 				}
-				int vid = pid + VIRTUAL_DELTA;
 				virt.add(Integer.valueOf(vid));
 				String line = vid + ",\"" + TeamTransfer.clean(rel).replace('/', '\\') + "\"";
 				if ("skins".equals(cat)) {
