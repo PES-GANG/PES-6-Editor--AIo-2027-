@@ -2,6 +2,9 @@
 
 Every new jar adds 0.0.1 to the version (e.g. 0.0.1, 0.0.2, 0.0.3 ...).
 
+## 0.0.78 AIo (2026-12-16)
+- **More imported players keep real faces**: players that become *native* ids of the Option File get the normal head + GDB face; created ids (32952+) land in the game's Edit-Player range and are drawn with a composed head. Besides the few free ids below 4414, imports now also reuse the Master League default players (4414..4783) that no team references (about 190 more native slots on The Den). Only the overflow still uses created ids. After importing, use File > Save for the Option File.
+
 ## 0.0.77 AIo (2026-12-15)
 - **Imported players keep their own face/hair layout**: with 0.0.70/0.0.74 `fserv` finally serves the real GDB faces of created players, but 0.0.67/0.0.68 still overwrote the face-composition bits of every created player with PESLab6's neutral head (and fixed hair model 108 / colour 7 / skin 0). The real texture was then painted on a head of another shape (eyes and mouth displaced, hair band on the forehead). Records are now stored exactly as imported; only dummy players made in the editor (no GDB face) get the neutral head. **Players imported before 0.0.77 are already neutralised: import the pack/team again.**
 
