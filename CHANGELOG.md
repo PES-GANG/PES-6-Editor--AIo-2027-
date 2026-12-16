@@ -2,6 +2,9 @@
 
 Every new jar adds 0.0.1 to the version (e.g. 0.0.1, 0.0.2, 0.0.3 ...).
 
+## 0.0.79 AIo (2026-12-16)
+- **Imports no longer overwrite existing players**: 0.0.78 reused Master League default players (4414..4783). Now the overflow goes to the EMPTY reserved ids 4784..4999 (216 slots nobody owns), which stay native (real face). The Option File player table is fixed at 5000 records, so native slots cannot go beyond that; the rest still uses created ids.
+
 ## 0.0.78 AIo (2026-12-16)
 - **More imported players keep real faces**: players that become *native* ids of the Option File get the normal head + GDB face; created ids (32952+) land in the game's Edit-Player range and are drawn with a composed head. Besides the few free ids below 4414, imports now also reuse the Master League default players (4414..4783) that no team references (about 190 more native slots on The Den). Only the overflow still uses created ids. After importing, use File > Save for the Option File.
 
