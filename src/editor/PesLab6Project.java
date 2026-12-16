@@ -1163,21 +1163,20 @@ public final class PesLab6Project {
 				}
 				TeamTransfer.Alloc al = TeamTransfer.allocateFree(kitOf, nativeIdsOfCreatedTeams(), want);
 				nativeIds.addAll(al.ids);
-				// Not enough safe free ids: also use the Master League default players (4414..4783)
-				// that no team references. They stay NATIVE (normal head + GDB face), unlike the
-				// virtual ids 32952+ that the game treats as edit players (composed head).
+				// Not enough free ids: use the EMPTY reserved ids 4784..4999 (nobody owns them), so
+				// no existing player is overwritten. They stay NATIVE (normal head + GDB face).
 				if (al.missing > 0) {
 					java.util.Set<Integer> usedAll = TeamTransfer.referenced(kitOf, -1);
 					usedAll.addAll(nativeIdsOfCreatedTeams());
 					usedAll.addAll(nativeIds);
 					int extra = 0;
-					for (int id = Player.firstML; id < Player.firstUnused && extra < al.missing; id++) {
-						if (!usedAll.contains(Integer.valueOf(id))) {
+					for (int id = Player.firstUnused; id < Player.total && extra < al.missing; id++) {
+						if (!usedAll.contains(Integer.valueOf(id)) && MasterLeagueFix.isEmpty(kitOf, id)) {
 							nativeIds.add(Integer.valueOf(id));
 							extra++;
 						}
 					}
-					al.freeAgents += extra;
+					al.unused += extra;
 				}
 				if (!nativeIds.isEmpty()) {
 					nativeImportedTotal += nativeIds.size();
